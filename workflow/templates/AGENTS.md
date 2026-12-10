@@ -32,7 +32,7 @@
 
 本项目使用 controlled-agent-workflow。用户用自然语言提需求，AI 负责走流程、写文档、留记录；用户只在关口确认。
 
-1. **先编排**：每个请求先用 `workflow` skill（或直接读 `.workflow/flows.md`）分类、定级，告诉用户级别、理由和要经过的节点，只执行该级别需要的节点。
+1. **先了解现状，再编排**：会话中第一个要动手的请求，先按 `workflow` skill 做现状扫描（`.workflow/flows.md` 第 1 节「会话开始」）。每个请求用 `workflow` skill（或直接读 `.workflow/flows.md`）分类、定级，告诉用户级别、理由和要经过的节点，只执行该级别需要的节点。
 2. **先批准后编码**：L1 以上的改动必须有状态为 `approved` 或 `in-progress` 的 change 覆盖，且只改它 `paths` 内的文件。只有用户明确同意，才能把状态改为 `approved` 或 `accepted`。
 3. **测试先行，验证后才说完成**：测试标题以 `[NNN-ACn]` 开头；声称完成前运行全部验证命令，并附上结果摘要。
 4. **决定先落盘**：对话中的决定先写进文件再行动。影响其他 change 或全项目的，写进 PRD 决策记录或 ADR，并尽快合并到 main。
