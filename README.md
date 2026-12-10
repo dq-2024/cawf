@@ -12,10 +12,10 @@
 ### 1. 安装（唯一的手动步骤）
 
 ```bash
-/path/to/controlled-agent-workflow/install.sh /path/to/your-project
+/path/to/controlled-agent-workflow/cawf init /path/to/your-project
 ```
 
-脚本只补缺失的文件，不覆盖项目中已有的 `AGENTS.md`、`CLAUDE.md` 等；`.workflow/` 和 `.agents/skills/` 下的脚手架文件每次运行都会更新到最新版本，重新运行即升级。
+CLI 使用 Node.js ≥ 20、Git 和 Bash，无需安装 npm 包。安装到已有目录后，项目内可运行 `.workflow/cawf --help`。从脚手架仓库重跑安装即可升级，已有的项目指引和配置会保留。原有 `install.sh` 入口仍可使用。
 
 ### 2. 接入
 
@@ -86,6 +86,8 @@ product/  specs/  changes/archive/
 ## 本仓库结构
 
 ```
+cawf                      CLI 入口
+cli/                      命令、共享解析模块与集成测试
 install.sh                安装脚本
 skills/                   Agent Skills 标准的 SKILL.md（workflow、onboard、brief、prd、prototype、
                           propose、clarify、design、plan、test-first、apply、review、accept、archive）
@@ -96,19 +98,37 @@ workflow/
 docs/design.md            设计文档
 ```
 
+## 在目标项目使用 CLI
+
+从项目根目录运行 `.workflow/cawf <命令>`。每个命令都支持 `--json`，退出码 `0` 表示成功，`1` 表示检查或命令失败，`2` 表示工作流关口阻止操作。
+
+| 命令 | 用途 |
+| --- | --- |
+| `status` | 刷新 Git 引用，汇总默认分支、开发分支、worktree、打开的 PR、重叠与依赖。`--offline` 只读本地引用。 |
+| `new export-orders --level L2` | 从最新默认分支创建分支和编号草稿。并行开发时加 `--worktree ../orders-export`。填写草稿后按 propose skill 提交并推送占号。 |
+| `check [编号]` | 检查目录和 frontmatter、路径级别、审批记录及当前阶段需要的任务、测试和验收证据。 |
+| `gate src/export.js` | 判断当前分支能否编辑指定的仓库相对路径。可用 `--branch` 指定待检查的分支名。 |
+| `verify [--quick]` | 运行项目配置的 lint、typecheck、test、build，或仅运行 quick。失败时返回命令输出和退出码。 |
+| `trace 001` | 列出各条 AC 的任务、带 `[001-ACn]` 标记的测试文件与行号，以及验收证据。支持已归档 change。 |
+| `archive 001` | 完成 spec 更新后，检查分支、审查与验收条件，写归档记录并移动目录。由 archive skill 暂存和提交。 |
+
+安装产物应先提交到默认分支，再用 `new` 派生新分支。多个 worktree 共享本地编号锁，跨克隆占号仍按工作流推送与协调。追踪命令定位测试标记，测试结果由 `verify`、CI 和验收记录提供。
+
+在脚手架仓库运行 `node --test cli/test/*.test.mjs` 可复测 CLI。
+
 ## 当前状态与限制
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | P0 | 模板 | 完成 |
 | P1 | flows.md、Skills、安装脚本 | 完成，尚未在真实项目中用对话跑通 |
-| P2 | `cawf` CLI：结构检查、路径关口、验证、AC 追踪 | 未开始 |
+| P2 | `cawf` CLI | 已实现，临时 Git 项目集成测试通过 |
 | P3 | git hooks、GitHub Actions 模板 | 未开始 |
 | P4 | Claude Code 适配器（编辑前拦截、reviewer 子 agent） | 未开始 |
 | P5 | 在真实项目上试跑与校准 | 未开始 |
 | P6 | Codex、OpenCode 适配器 | 未开始 |
 
-目前规则由 `AGENTS.md` 和 skills 引导 AI 遵守，还没有工具层面的强制：AI 如果不遵守，没有 hook 或 CI 会拦下来。P2、P3 完成后，没有已批准 change 的源码改动会在提交或 CI 阶段被拒。
+目前 AI 可在编辑前调用 `gate`，在交付前调用 `check` 和 `verify`。提交与 CI 阶段自动调用这些检查属于 P3。
 
 建议现在就在 GitHub 上开启 main 分支保护（只能通过 PR 合并），并让部署 job 依赖 CI 通过。
 

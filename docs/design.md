@@ -49,7 +49,7 @@
 | 文件 | 何时读 | 内容 |
 | --- | --- | --- |
 | `AGENTS.md` | 每次会话自动加载 | 项目事实、事实来源索引、核心规则、必须问人的情形 |
-| 现状扫描结果 | 第一个要动手的请求前 | 进行中的 change（main 与远程分支）、打开的 PR、阻塞问题；由 `workflow` skill 执行，P2 后改为 `cawf status` |
+| 现状扫描结果 | 第一个要动手的请求前 | `workflow` skill 调用 `cawf status` 汇总进行中的 change、打开的 PR 和阻塞问题 |
 | `.workflow/flows.md` | 处理开发请求时 | 分类、定级、节点矩阵、关口、记录、并行规则 |
 | 当前节点的 `SKILL.md` | 执行该节点时 | 该节点的步骤 |
 | change 目录与相关 spec | 处理具体 change 时 | 范围、AC、状态、记录 |
@@ -80,14 +80,15 @@
 ### 6.1 脚手架仓库
 
 ```
-install.sh              安装脚本（之后由 cawf init 取代）
+cawf、cli/              CLI 入口、实现与集成测试
+install.sh              安装脚本，供 cawf init 调用
 skills/                 workflow、onboard 与各节点 skill
 workflow/
   flows.md              工作流规则唯一来源
   roles/reviewer.md     独立审查角色
   templates/            产物模板、AGENTS.md、workflow.config.json、PR 模板
 docs/design.md          本文档
-（规划）cli/、enforcement/、adapters/、examples/
+（规划）enforcement/、adapters/、examples/
 ```
 
 ### 6.2 安装到目标项目后
@@ -103,7 +104,7 @@ changes/NNN-<slug>/     change.md、design.md、tasks.md、review.md、acceptanc
 changes/archive/
 ```
 
-## 7. cawf CLI（规划）
+## 7. cawf CLI
 
 CLI 不是人的操作界面，而是给 AI、客户端 hooks、git hooks、CI 调用的确定性检查。没有 CLI 时工作流照样可用，检查由 AI 按 skill 自查。
 
@@ -144,7 +145,7 @@ git hooks 可以被 `--no-verify` 跳过，所以 CI 重复所有硬检查。
 | --- | --- | --- |
 | P0 | 模板 | 完成 |
 | P1 | flows.md、skills、install.sh | 完成，待用对话在示例项目跑通 L0–L3 |
-| P2 | `cawf` CLI | 未开始 |
+| P2 | `cawf` CLI | 已实现，临时 Git 项目集成测试通过 |
 | P3 | git hooks、GitHub Actions 模板 | 未开始 |
 | P4 | Claude Code 适配器 | 未开始 |
 | P5 | 真实项目试跑与校准 | 未开始 |

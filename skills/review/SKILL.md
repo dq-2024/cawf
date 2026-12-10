@@ -11,6 +11,8 @@ description: 独立审查与提交 PR 节点。L1–L3 的 change 状态为 impl
 
 审查结果写入 `changes/NNN-<slug>/review.md`（模板 `.workflow/templates/review.md`），L1 只写发现和未验证范围。
 
+有 CLI 时运行 `.workflow/cawf check NNN` 和 `.workflow/cawf trace NNN` 核对结构和 AC 引用，再按 reviewer 角色审查测试是否真正证明了行为。
+
 有阻塞发现时，回到 `apply` 修复，在发现表的“处理”列写 `已修复 <sha>`；不修复需要用户同意并写明理由。实现者只更新“处理”列，不改审查者写的内容。
 
 无阻塞发现后：L1 先执行 `archive`（随 PR 归档），再提交 PR。

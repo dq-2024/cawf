@@ -19,6 +19,8 @@ description: 本项目所有开发请求的入口。用户询问项目现状，�
 
 ## 现状扫描
 
+安装了 CLI 时，在项目根目录执行 `.workflow/cawf status --json`。按下方第 4、5 步汇报，并说明返回的 warnings。旧版项目没有 CLI 时，按以下清单手动收集。
+
 1. `git fetch --prune`。记下当前分支、未提交的改动、当前分支落后 main 多少；以最新 main 上的 AGENTS.md、PRD 决策记录和 `product/adr/` 为准。
 2. 收集所有未结束的工作：
    - 最新 main 上 `changes/` 中未归档的目录（通常是已合并、待验收的 L2/L3）。

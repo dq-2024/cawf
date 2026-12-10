@@ -7,7 +7,7 @@ description: 写 change 节点。L1–L3 改动开始前使用：分配编号、
 
 模板：`.workflow/templates/change.md`。编号、分支、重叠规则见 `.workflow/flows.md` 第 7 节。
 
-1. **编号与分支**：按 flows.md 第 7 节分配编号；slug 用英文小写短横线。从最新 main 创建 `change/NNN-<slug>`；工作区有未提交改动时先问用户；有其他会话并行工作时，用 worktree。
+1. **编号与分支**：运行 `.workflow/cawf new <slug> --level <级别>` 创建分支和草稿，并行工作加 `--worktree <目录>`。旧版项目按 flows.md 第 7 节手动分配编号和创建分支。slug 用英文小写短横线，工作区有未提交改动时先问用户。
 2. **读上下文**：相关 spec、PRD、决策记录与 ADR、要修改的代码。
 3. **写 change.md**：
    - frontmatter：`level`、`status: draft`、`capabilities`、`paths`（实现和测试需要修改的文件，尽量窄）。

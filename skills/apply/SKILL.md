@@ -11,6 +11,7 @@ description: 实现节点。change 已批准后使用：按 tasks.md（L1 按 ch
 2. 在 `change/NNN-<slug>` 分支（或其 worktree）上工作。
 3. 读 change.md、tasks.md、相关 spec；L3 还要读 design.md，以及 `test-first` 已写好的测试。
 4. 状态为 `approved` 时改为 `in-progress`。
+5. 有 CLI 时，编辑前用 `.workflow/cawf gate <仓库相对路径>` 核对权限，快速验证和全量验证分别执行 `.workflow/cawf verify --quick`、`.workflow/cawf verify`。
 
 ## 每个任务
 

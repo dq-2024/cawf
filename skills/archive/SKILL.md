@@ -16,7 +16,7 @@ description: 归档节点。L1 审查通过后（随 PR 归档），或 L2/L3 �
    - 修改：替换原条目，更新来源。
    - 删除：删除原条目。
 3. 自查：每一条变化都已反映到 spec，spec 中没有残留已删除的需求。更新 spec 头部“最后更新”；PRD 能力清单中该能力的 spec 列改为链接。
-4. 状态改为 `archived`，在「记录」写最后一行，执行 `git mv changes/NNN-<slug> changes/archive/NNN-<slug>`。
+4. 执行 `.workflow/cawf archive NNN` 更新状态、追加记录并移动目录。用 `git add -A -- changes/NNN-<slug> changes/archive/NNN-<slug>` 暂存移动，并暂存本次 spec 与 PRD 更新。旧版项目没有 CLI 时，手动更新状态和记录，再用 `git mv` 移动目录。
 5. 提交 `docs(specs): 归档 change NNN`，告诉用户 spec 中哪些条目变了。
 6. L1：交回 `review` 提交 PR。L2/L3：推送分支，提交 PR（标题 `docs(specs): 验收并归档 change NNN`），告诉用户可以合并。
 
