@@ -20,11 +20,11 @@ PRD 描述产品意图。某项能力有了 `specs/<capability>/spec.md` 之后�
 
 ## 4. 能力清单
 
-每项能力一行，名称对应将来的 `specs/<capability>/`。初始需求写在拆分出的 change 里，归档后进入 spec。
+每项能力一行，名称对应将来的 `specs/<capability>/`。「级别」「顺序」是排期预估，开始做时才建 change，具体需求写在 change 里，归档后进入 spec。
 
-| capability | 说明 | 优先级 | spec |
-| --- | --- | --- | --- |
-| auth | 注册、登录、找回密码 | P0 | 未建 |
+| capability | 说明 | 优先级 | 预估级别 | 顺序 | spec |
+| --- | --- | --- | --- | --- | --- |
+| auth | 注册、登录、找回密码 | P0 | L3 | 1 | 未建 |
 
 ## 5. 非功能需求
 

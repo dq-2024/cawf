@@ -14,7 +14,8 @@ PRD 只写产品意图：目标与用户、角色、核心流程、能力清单�
 1. 以 `product/brief.md` 为输入写 `product/prd.md`。能力清单中每项能力取一个英文短名，对应将来的 `specs/<capability>/`。
 2. 不能确定的点写入 `product/open-questions.md`，标明是否阻塞。一次最多问用户 5 个问题，附上你的建议。
 3. 关口：阻塞问题都有结论后请用户批准；批准后状态改为“已批准”，在决策记录中写一行并照录原话。
-4. 下一步：有界面时建议 `prototype`；否则按 `.workflow/flows.md` 第 4 节拆分为 change。
+4. 下一步：有界面时建议 `prototype`。
+5. **排期**：在能力清单中为每项能力填预估级别和顺序，请用户确认。不建 change、不建分支；用户说开始做某项能力时，交回 `workflow` 从 `propose` 开始。
 
 ## 修改
 

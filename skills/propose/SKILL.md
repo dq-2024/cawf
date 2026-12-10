@@ -18,4 +18,4 @@ description: 写 change 节点。L1–L3 改动开始前使用：分配编号、
 5. **重叠检查**：与其他进行中 change 的 `paths`、`capabilities` 比较，有重叠时按 flows.md 第 7 节请用户决定。
 6. **占号**：提交 change.md 并推送分支。在「记录」写一行，交回 `workflow`。
 
-产品流程的“拆分”节点：为每项能力只写标题、级别、范围和 `capabilities`，状态 draft，逐个占号。
+产品流程中，PRD 能力清单只排期、不建 change；开始做某项能力时才执行本 skill。

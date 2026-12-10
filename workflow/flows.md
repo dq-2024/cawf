@@ -45,17 +45,20 @@
 | 独立测试 | `test-first` | — | — | — | ◇ |
 | 实现与验证 | `apply` | ✓ | ✓ | ✓ | ✓ |
 | 独立审查 | `review` | — | ✓ 简要 | ✓ | ✓ |
+| 归档（随 PR） | `archive` | — | ✓ | — | — |
 | 提交 PR | `review` | ✓ | ✓ | ✓ | ✓ |
 | **关口：验收** | `accept` | — | — | ✓ | ✓ |
-| 归档 | `archive` | — | ◇ | ✓ | ✓ |
+| 归档（验收后） | `archive` | — | — | ✓ | ✓ |
 
 条件：
 
 - **澄清**：L1/L2 只在存在歧义、缺失异常流程或与已有 spec 冲突时执行；没有则在 change 的澄清记录写“无待澄清项”。
 - **原型**：新增或明显改变界面，且项目有 `prototype/` 时执行。
 - **独立测试**：L3 默认执行；用户明确要求跳过时，在记录中写明原因。
-- **归档**：L1 修复只是让行为回到 spec 描述时，spec 不变，只移动目录。
-- **L0**：不建 change。直接修改、验证、提交（subject 带 `[L0]`）；发现会影响运行时行为时停下，升级为 L1。
+- **L1 审查**：客户端支持子 agent 时用子 agent；不支持时在当前会话审查并注明“非独立”，不要求用户另开会话（见第 5 节「独立上下文」）。
+- **L1 归档**：L1 没有验收，审查通过后在同一分支归档（spec 通常不变，只移动目录），随实现一起进 PR。
+- **L2/L3 验收与归档**：发生在 PR 合并、部署之后，按第 7 节「合并之后」在新分支上进行。
+- **L0**：不建 change。在 `l0/<slug>` 分支修改、验证、提交（subject 带 `[L0]`），然后提交 PR；并行时同样使用 worktree。发现会影响运行时行为时停下，升级为 L1。
 
 ## 4. 产品流程
 
@@ -64,9 +67,9 @@
 | 产品分析 | `brief` | 用户决定：做 / 不做 / 先验证 |
 | 需求分析 | `prd` | 阻塞问题关闭后，用户批准需求基线 |
 | 原型（有界面时） | `prototype` | 用户确认交互 |
-| 拆分 | `propose` | 按能力拆成若干 change（只写标题、范围、级别，状态 draft），用户确认拆分与顺序 |
+| 排期 | `prd` | 在 PRD 能力清单中写每项能力的预估级别和顺序，用户确认 |
 
-之后每个 change 按第 3 节推进。
+排期时不建 change、不建分支。开始做某项能力时，再按第 3 节从 `propose` 开始。
 
 ## 5. 关口、状态与记录
 
@@ -74,7 +77,13 @@
 
 **批准的认定**：只有用户明确表示同意（如“批准”“可以，开始做”“通过”）才算批准。含糊的回复（“嗯”“看起来不错”）要追问；用户提出修改意见时，改完后重新请求批准。不得在没有用户回复时自行批准，也不得把一个 change 的批准用于另一个。
 
-**状态**：`draft → approved → in-progress → implemented → accepted → archived`，或终止为 `rejected` / `abandoned`（写明原因）。`approved`、`accepted` 只能在用户批准后写入。L3 的 `approved` 表示 change 已批准；进入独立测试和实现前，记录中还必须有“批准 design”。
+**独立上下文**（审查与 L3 独立测试使用）：按客户端能力选第一个可用的方式。
+
+1. 支持子 agent：启动子 agent，传入 change 编号、工作目录和要执行的文件（`roles/reviewer.md` 或 `test-first` skill）。
+2. 不支持：L2/L3 请用户开一个新会话（建议换一个模型），说出要执行的内容，如“按 reviewer 角色审查 change NNN”；L1 在当前会话执行。
+3. 在当前会话执行时（L1，或用户要求），在产物或「记录」中注明“同一会话，非独立”。
+
+**状态**：`draft → approved → in-progress → implemented → accepted → archived`，或终止为 `rejected` / `abandoned`（写明原因）。L1 没有验收，从 `implemented` 直接到 `archived`。`approved`、`accepted` 只能在用户批准后写入。L3 的 `approved` 表示 change 已批准；进入独立测试和实现前，记录中还必须有“批准 design”。
 
 **记录**：change.md 的「记录」表只写两类事件，每条一行：
 
@@ -94,7 +103,8 @@
 多个会话或 agent 可以同时处理不同的 change。
 
 - **隔离**：一个 change 一个分支 `change/NNN-<slug>`。并行时每个 change 用独立的 git worktree（如 `git worktree add ../<repo>-NNN change/NNN-<slug>`）。一个会话只推进一个 change，只修改该 change 的目录和 `paths` 内的文件，不切换、不修改其他 change 的分支、worktree 和目录。
+- **合并之后**：L2/L3 的 PR 合并后，`change/*` 分支不再使用。验收与归档在从最新 main 拉出的 `archive/NNN-<slug>` 分支上进行：acceptance.md、状态变更、spec 合并和目录移动一起提交，提一个 PR。
 - **编号**：分配前先 `git fetch`，扫描最新 main 上的 `changes/`、`changes/archive/`，以及本地和远程的 `change/*` 分支，取最大编号 + 1。建好分支后立即提交 change.md 并推送，占住编号。仍然撞号时，后合并的一方改号。
-- **重叠**：写 change 时，比较其他进行中 change（远程 `change/*` 分支上状态不是 archived、rejected、abandoned 的）的 `paths` 和 `capabilities`。有重叠时告诉用户，由用户选择：等对方合并；合并为一个 change；或继续，并在 `depends_on` 中写明依赖，按依赖顺序合并。
+- **重叠**：写 change 时，比较其他进行中 change（最新 main 的 `changes/` 与远程 `change/*` 分支上，状态不是 archived、rejected、abandoned 的）的 `paths` 和 `capabilities`。有重叠时告诉用户，由用户选择：等对方合并；合并为一个 change；或继续，并在 `depends_on` 中写明依赖，按依赖顺序合并。
 - **共享文件**：`AGENTS.md`、`product/`、`specs/`、`workflow.config.json` 只在从最新 main 拉出的分支上修改，推送前先合并最新 main。冲突时读完双方内容再合并，不直接用一方覆盖另一方；两个决定在语义上矛盾时问用户。`specs/` 只通过归档修改。
 - **决定落盘**：对话中的决定先写进文件再行动。只影响本 change 的，写进该 change 的澄清记录或「记录」；影响其他 change 或整个项目的，写进 PRD 决策记录或 `product/adr/`，单独提一个小 PR 尽快合并。

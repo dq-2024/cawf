@@ -1,5 +1,5 @@
 {
-  "$comment": "cawf 项目配置。命令按项目技术栈修改；路径为 glob。",
+  "$comment": "cawf 项目配置。命令按项目技术栈修改；路径为 glob。test_globs 用于判断哪些文件是测试文件。",
   "version": 1,
   "commands": {
     "lint": "",
@@ -58,10 +58,5 @@
     "**/test/**",
     "**/tests/**",
     "**/__tests__/**"
-  ],
-  "clients": [
-    "claude-code",
-    "codex",
-    "opencode"
   ]
 }
