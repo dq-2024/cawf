@@ -193,11 +193,26 @@ export function globsOverlap(a, b) {
   return false;
 }
 
-/** 把路径转为相对仓库根目录、以 / 分隔的形式；在仓库外时返回 null。 */
+const realpathOrNull = (p) => {
+  try { return fs.realpathSync(p); } catch { return null; }
+};
+
+/**
+ * 把路径转为相对仓库根目录、以 / 分隔的形式；在仓库外时返回 null。
+ * 从路径向上找到实际位置就是仓库根的目录，因此 /var 与 /private/var 这类别名路径也能识别；
+ * 仓库内的部分保持原样，交给调用方检查符号链接。
+ */
 export function toRepoPath(root, file) {
-  const rel = path.relative(root, path.resolve(root, file));
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
-  return rel.split(path.sep).join('/');
+  const realRoot = realpathOrNull(root) ?? path.resolve(root);
+  const rest = [];
+  let dir = path.resolve(root, file);
+  while (dir !== root && realpathOrNull(dir) !== realRoot) {
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    rest.unshift(path.basename(dir));
+    dir = parent;
+  }
+  return rest.join('/');
 }
 
 export function table(header, rows) {

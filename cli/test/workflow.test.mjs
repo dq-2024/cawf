@@ -153,7 +153,7 @@ test('安装、升级、L0 路径下限和项目验证命令的退出码', (t) =
   assert.deepEqual(cli(dir, ['verify'], 1).runs.map((s) => s.code), [0, 3]);
 });
 
-test('仅远程存在的分支也占用编号，L2 获批后每条 AC 必须有对应任务', (t) => {
+test('仅远程存在的分支也占用编号，L2 获批后每条 AC 必须有对应任务，目录 glob 按文件判断下限', (t) => {
   const dir = fixture(t);
   const remote = path.join(path.dirname(dir), 'origin.git');
   git(dir, 'init', '--bare', '-b', 'main', remote);
@@ -164,7 +164,7 @@ test('仅远程存在的分支也占用编号，L2 获批后每条 AC 必须有�
   const base = path.join(dir, draft.dir);
   const file = path.join(base, 'change.md');
   let text = fs.readFileSync(file, 'utf8').replace('status: draft', 'status: approved')
-    .replace('变更标题', '下载报表').replace('paths: []', 'paths: [src/download.js]')
+    .replace('变更标题', '下载报表').replace('paths: []', 'paths: [src/**]')
     .replace('一句话。', '添加下载能力。').replace('为什么要改。L1 写问题现象与复现步骤。', '用户需要离线报表。')
     .replace('**做**：', '**做**：下载。').replace('**不做**：', '**不做**：上传。')
     .replace(/## Spec 变化[\s\S]*?## 验收标准/, '## Spec 变化\n- 新增 `download`：下载空文件。\n\n## 验收标准')
@@ -179,4 +179,11 @@ test('仅远程存在的分支也占用编号，L2 获批后每条 AC 必须有�
   fs.writeFileSync(path.join(base, 'tasks.md'), tasks);
   cli(dir, ['check']);
   cli(dir, ['gate', 'src/download.js']);
+  cli(dir, ['gate', 'src/auth/token.js'], 2);
+  // 经过符号链接的绝对路径（如 macOS 的 /var 与 /private/var）仍识别为仓库内文件。
+  const alias = path.join(path.dirname(dir), 'alias');
+  fs.symlinkSync(dir, alias);
+  assert.equal(cli(dir, ['gate', path.join(alias, 'src/download.js')]).file, 'src/download.js');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('paths: [src/**]', 'paths: [src/auth/**]'));
+  assert.match(cli(dir, ['check'], 1).errors.join('\n'), /src\/auth\/\*\* 的级别下限是 L3/);
 });

@@ -1,6 +1,6 @@
 // 读取 workflow.config.json，计算文件与 glob 的级别下限。
 import path from 'node:path';
-import { CliError, LEVELS, globsOverlap, levelRank, matchGlob, readIfExists } from './util.mjs';
+import { CliError, LEVELS, levelRank, matchGlob, readIfExists } from './util.mjs';
 
 /** 工作流控制文件：下限固定为 L2，配置不能调低（flows.md 第 2 节）。 */
 export const CONTROL_FLOORS = [
@@ -66,11 +66,23 @@ export function fileFloor(cfg, file) {
   return cfg.l0Allow.some((g) => matchGlob(g, file)) ? 'L0' : 'L1';
 }
 
-/** change 的某条 paths glob 可能触及的最高下限（保守判断）。 */
+/** 为 glob 生成几条代表路径：`**` 分别取一层与多层，`*`、`?` 取占位名。 */
+function globSamples(glob) {
+  let samples = [''];
+  for (const token of glob.replace(/^\.\//, '').match(/(?:^|(?<=\/))\*\*\/|\*\*|[*?]|[^*?]+/g) ?? []) {
+    const options = token === '**/' ? ['', '_/_/'] : token === '**' ? ['_', '_/_'] : /^[*?]$/.test(token) ? ['_'] : [token];
+    samples = samples.flatMap((s) => options.map((o) => s + o));
+  }
+  return samples;
+}
+
+/**
+ * change 的某条 paths glob 的级别下限：只有 glob 整体落在高下限路径内时才提高，
+ * 例如 `src/auth/**`；`src/**` 这类可能包含高下限文件的目录仍为 L1，具体文件由 gate 逐个判断。
+ */
 export function globFloor(cfg, glob) {
   if (!/[*?]/.test(glob)) return fileFloor(cfg, glob);
-  const hits = [...CONTROL_FLOORS, ...cfg.pathFloor].filter((f) => globsOverlap(f.glob, glob)).map((f) => f.level);
-  return hits.length ? maxLevel(['L1', ...hits]) : 'L1';
+  return globSamples(glob).map((s) => fileFloor(cfg, s)).reduce((a, b) => (levelRank(b) < levelRank(a) ? b : a));
 }
 
 export const isTestFile = (cfg, file) => cfg.testGlobs.some((g) => matchGlob(g, file));
