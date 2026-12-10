@@ -1,0 +1,67 @@
+{
+  "$comment": "cawf 项目配置。命令按项目技术栈修改；路径为 glob。",
+  "version": 1,
+  "commands": {
+    "lint": "",
+    "typecheck": "",
+    "test": "",
+    "build": "",
+    "quick": ""
+  },
+  "risk": {
+    "path_floor": [
+      {
+        "glob": "**/migrations/**",
+        "level": "L3"
+      },
+      {
+        "glob": "**/auth/**",
+        "level": "L3"
+      },
+      {
+        "glob": ".github/workflows/**",
+        "level": "L2"
+      },
+      {
+        "glob": ".githooks/**",
+        "level": "L2"
+      },
+      {
+        "glob": ".claude/settings*.json",
+        "level": "L2"
+      },
+      {
+        "glob": "workflow.config.json",
+        "level": "L2"
+      },
+      {
+        "glob": "AGENTS.md",
+        "level": "L2"
+      },
+      {
+        "glob": "CLAUDE.md",
+        "level": "L2"
+      }
+    ],
+    "l0_allow": [
+      "**/*.md",
+      "docs/**",
+      "product/**",
+      "prototype/**",
+      "changes/**",
+      "specs/**"
+    ]
+  },
+  "test_globs": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/test/**",
+    "**/tests/**",
+    "**/__tests__/**"
+  ],
+  "clients": [
+    "claude-code",
+    "codex",
+    "opencode"
+  ]
+}
