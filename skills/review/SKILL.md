@@ -9,7 +9,7 @@ description: 独立审查与提交 PR 节点。L1–L3 的 change 状态为 impl
 
 按 `.workflow/flows.md` 第 5 节「独立上下文」选择执行方式，执行文件为 `.workflow/roles/reviewer.md`。
 
-已安装 Codex 或 OpenCode 适配器时，将指定 change 和 worktree 交给 `cawf-reviewer` 子 agent，由其独立运行检查并填写审查记录。
+已安装 Codex 或 OpenCode 适配器时，将指定 change 交给 `cawf-reviewer` 子 agent，由其独立运行检查并填写审查记录。子 agent 沿用主会话的工作目录，适配器只允许写入该目录所在的 worktree，所以主会话必须在该 change 的 worktree 中启动。不在时请用户到该 worktree 重新打开会话。
 
 审查结果写入 `changes/NNN-<slug>/review.md`（模板 `.workflow/templates/review.md`），L1 只写发现和未验证范围。
 

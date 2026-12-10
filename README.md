@@ -45,12 +45,14 @@ cd /path/to/your-project
 
 | 客户端 | 编辑前 | 快速验证 | 首次启用 |
 | --- | --- | --- | --- |
-| 本地 Codex | `PreToolUse` 对 `apply_patch` 的每个新增、修改、删除与移动路径调用 `cawf gate` | `Stop` 运行 `cawf verify --quick`。失败时请求一次续轮，仍然失败则显示原因 | 在 Codex 中信任目标项目，打开 `/hooks` 检查并信任 `.codex/hooks.json` 中的两条定义 |
-| OpenCode V2 | 本地插件在 `edit` 权限检查中逐个核对资源，保留客户端原有权限决策 | 有编辑检查的会话进入空闲时运行 `cawf verify --quick`，失败时将结果发回该会话 | OpenCode 从 `.opencode/plugins/cawf/` 加载插件，必要时使用 `/reload` |
+| 本地 Codex | `PreToolUse` 对 `apply_patch` 的每个新增、修改、删除与移动路径调用 `cawf gate` | 会话中有 `apply_patch` 编辑获准后，`Stop` 运行 `cawf verify --quick`。失败时请求一次续轮，仍然失败则显示原因 | 在 Codex 中信任目标项目，打开 `/hooks` 检查并信任 `.codex/hooks.json` 中的两条定义 |
+| OpenCode V2 | 本地插件在 `edit` 权限检查中逐个核对资源，保留客户端原有权限决策。内置 plan agent 写入 `~/.opencode/plan` 不做核对 | 有编辑检查的会话进入空闲时运行 `cawf verify --quick`，失败时将结果发回该会话 | OpenCode 从 `.opencode/plugins/cawf/` 加载插件，必要时使用 `/reload` |
 
-快速验证使用 `workflow.config.json` 中的 `commands.quick`。留空会跳过自动验证。两个客户端均提供 `cawf-reviewer` 和 `cawf-test-first`，直接复用脚手架的审查角色和 L3 独立测试 skill。客户端钩子的覆盖范围是表中列出的编辑接口，shell 等其他写入途径的提交检查属于 P3。
+快速验证使用 `workflow.config.json` 中的 `commands.quick`。留空会跳过自动验证。L3 change 处于 `approved`（独立测试阶段）时也会跳过，因为这时新写的测试按设计应当失败。两个客户端均提供 `cawf-reviewer` 和 `cawf-test-first`，直接复用脚手架的审查角色和 L3 独立测试 skill。客户端钩子的覆盖范围是表中列出的编辑接口，shell 等其他写入途径的提交检查属于 P3。
 
-已有项目的 Codex hooks 会保留。遇到同名自定义角色或插件入口时，安装器会报告具体路径。以后从完整脚手架重新安装，已选装的适配器会随之升级。
+钩子按会话的工作目录确定 worktree，只允许写入该 worktree。处理某个 change 时，请在该 change 的 worktree 中启动 Codex 或 OpenCode，子 agent 沿用这个目录。适配器文件需要提交到 main，之后拉出的 worktree 才会包含它们。worktree 中缺少适配器脚本时，Codex 会拒绝 `apply_patch` 编辑，并提示快速验证未运行。
+
+已有项目的 Codex hooks 会保留。遇到同名自定义角色或插件入口时，安装器会报告具体路径。以后从完整脚手架重新安装，已选装的适配器会随之升级。Codex hook 定义变化后，需要在 `/hooks` 中重新信任。
 
 ### 2. 接入
 

@@ -41,7 +41,8 @@ function install(source, dest, selected) {
       const output = target(`.${client}/${rel === 'index.js' ? 'plugins/cawf/index.js' : rel}`);
       const current = read(output);
       if (rel === 'hooks.json') {
-        const config = JSON.parse(current ?? '{}');
+        let config;
+        try { config = JSON.parse(current ?? '{}'); } catch (e) { throw new Error(`${output} 不是有效的 JSON：${e.message}`); }
         if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error(`无法合并 ${output}`);
         config.hooks ??= {};
         if (typeof config.hooks !== 'object' || Array.isArray(config.hooks)) throw new Error(`无效的 hooks 配置 ${output}`);

@@ -1,6 +1,6 @@
 {
   "hooks": {
-    "PreToolUse": [{"matcher": "^apply_patch$", "hooks": [{"type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\" || exit 2", "statusMessage": "CAWF 检查编辑范围"}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\" || exit 2", "statusMessage": "CAWF 快速验证"}]}]
+    "PreToolUse": [{"matcher": "^apply_patch$", "hooks": [{"type": "command", "command": "f=\"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\"; if [ ! -f \"$f\" ]; then echo \"CAWF 适配器脚本不在当前 worktree：$f。请先合并已安装适配器的 main\" >&2; exit 2; fi; node \"$f\" || exit 2", "statusMessage": "CAWF 检查编辑范围"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "f=\"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\"; if [ -f \"$f\" ] && node \"$f\"; then :; else echo '{\"systemMessage\":\"CAWF 快速验证未运行：当前 worktree 缺少适配器脚本或脚本异常退出\"}'; fi", "statusMessage": "CAWF 快速验证"}]}]
   }
 }

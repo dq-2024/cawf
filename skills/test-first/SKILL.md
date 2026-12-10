@@ -9,7 +9,7 @@ description: 独立测试节点，L3 在 design 与 tasks 批准后、实现之�
 
 执行方式按 `.workflow/flows.md` 第 5 节「独立上下文」选择；新会话时请用户说“按 test-first 为 change NNN 写测试”。
 
-已安装 Codex 或 OpenCode 适配器时，由主会话向 `cawf-test-first` 子 agent 提供编号、工作目录和本文件路径。设计与任务获准后再派发。
+已安装 Codex 或 OpenCode 适配器时，由主会话向 `cawf-test-first` 子 agent 提供编号和本文件路径。设计与任务获准后再派发。子 agent 沿用主会话的工作目录，适配器只允许写入该目录所在的 worktree，所以主会话必须在该 change 的 worktree 中启动。不在时请用户到该 worktree 重新打开会话。
 
 ## 执行者只读这些
 

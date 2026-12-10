@@ -2,7 +2,9 @@
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { findById, loadWorktreeChanges } from './changes.mjs';
 import { loadConfig } from './config.mjs';
+import { branchContext, currentBranch } from './util.mjs';
 
 const exec = promisify(execFile);
 
@@ -31,6 +33,15 @@ export async function checkPaths(root, cwd, files) {
   }
 }
 
+// L3 的 approved 阶段只写独立测试，测试按设计应当失败，自动验证会诱导改弱测试。
+function testFirstStage(root) {
+  const { kind, id } = branchContext(currentBranch(root));
+  if (kind !== 'change') return false;
+  const found = findById(loadWorktreeChanges(root), id);
+  return found.length === 1 && found[0].level === 'L3' && found[0].status === 'approved';
+}
+
 export async function verifyQuick(root) {
-  if (loadConfig(root).commands.quick?.trim()) await cawf(root, ['verify', '--quick']);
+  if (!loadConfig(root).commands.quick?.trim() || testFirstStage(root)) return;
+  await cawf(root, ['verify', '--quick']);
 }

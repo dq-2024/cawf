@@ -1,4 +1,19 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { checkPaths, checkout, verifyQuick } from '../../cli/lib/client-hooks.mjs';
+
+// 内置 plan agent 只能写这个目录，它不属于项目仓库。
+function planDirs() {
+  const dir = path.join(os.homedir(), '.opencode', 'plan');
+  const real = fs.existsSync(dir) ? fs.realpathSync(dir) : dir;
+  return [...new Set([dir, real])];
+}
+
+const inside = (dir, file) => {
+  const rel = path.relative(dir, file);
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+};
 
 export async function register(ctx) {
   const pending = new Map();
@@ -7,8 +22,12 @@ export async function register(ctx) {
     try {
       const session = await ctx.session.get({ sessionID: event.sessionID });
       const cwd = (session.data ?? session).location.directory;
+      const plans = planDirs();
+      const isPlan = (f) => typeof f === 'string' && plans.some((d) => inside(d, path.resolve(cwd, f)));
+      const files = Array.isArray(event.resources) ? event.resources.filter((f) => !isPlan(f)) : event.resources;
+      if (event.resources?.length && !files.length) return;
       const root = await checkout(cwd);
-      await checkPaths(root, cwd, event.resources);
+      await checkPaths(root, cwd, files);
       pending.set(event.sessionID, root);
     } catch (e) {
       event.effect = 'deny';

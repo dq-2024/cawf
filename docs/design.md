@@ -142,7 +142,9 @@ git hooks 可以被 `--no-verify` 跳过，所以 CI 重复所有硬检查。
 | 编辑前拦截 / 快速验证 | `PreToolUse` / `Stop` hook（规划） | 本地项目 `PreToolUse`、`Stop` | V2 `permission.evaluate` 编辑检查、`session.idle` 验证反馈 |
 | 独立审查与独立测试 | 子 agent（规划） | `.codex/agents/*.toml` | `.opencode/agents/*.md` |
 
-两个适配器分别通过 `cawf init --with-codex` 和 `--with-opencode` 安装，共享 `cawf gate` 与 `cawf verify --quick`。OpenCode 的空闲事件发生在回合结束后，验证失败反馈到原会话。Codex 的 Stop 可以要求当前回合继续处理。
+两个适配器分别通过 `cawf init --with-codex` 和 `--with-opencode` 安装，共享 `cawf gate` 与 `cawf verify --quick`。OpenCode 的空闲事件发生在回合结束后，验证失败反馈到原会话。Codex 的 Stop 只在会话有获准编辑时验证，可以要求当前回合继续处理。L3 独立测试阶段（`approved`）不做自动验证，避免失败的新测试诱导模型改弱测试。
+
+钩子以会话工作目录所在的 worktree 为准，子 agent 沿用主会话的目录，所以会话须在该 change 的 worktree 中启动。
 
 ## 10. 落地计划
 
