@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { loadRefChanges, loadWorktreeChanges, nextStep, pendingBlockingClarifications, sourceReader } from './changes.mjs';
+import { loadRefChanges, loadWorktreeChanges, nextStep, pendingBlockingClarifications, progress, sourceReader } from './changes.mjs';
 import { findTable } from './markdown.mjs';
 import { branchContext, currentBranch, git, globsOverlap, lines, resolveMainRef, runQuiet, TERMINAL } from './util.mjs';
 
@@ -24,19 +24,26 @@ export function inventory(root) {
 export const branchName = (ref) => ref.replace(/^refs\/(?:heads\/|remotes\/[^/]+\/)/, '');
 
 export function projectStatus(root, offline) {
+  return collectStatus(root, { fetchRefs: !offline, readPrs: !offline }).status;
+}
+
+// sources 保留最终选中的 worktree 或 Git 引用，以便面板从同一版本读取工作详情。
+export function collectStatus(root, { fetchRefs, readPrs }) {
   const warnings = [];
-  let online = false;
-  if (!offline) {
+  let online = readPrs && !!git(['remote'], { cwd: root }).trim();
+  if (fetchRefs) {
     try { online = refresh(root); } catch (e) { warnings.push(e.message); }
   }
   const { main, refs, worktrees, mainChanges } = inventory(root);
   let prs = [];
+  let prState = '未同步';
   if (online) {
     const out = runQuiet('gh', ['pr', 'list', '--limit', '1000', '--json', 'headRefName,number,url'], { cwd: root });
     if (out === null) warnings.push('无法读取 GitHub PR');
-    else prs = JSON.parse(out);
+    else { prs = JSON.parse(out); prState = '已同步'; }
   }
   const active = new Map();
+  const sources = new Map();
   const mainByName = new Map(mainChanges.map((c) => [c.dirName, c]));
   const completed = new Set(mainChanges.filter((c) => c.inArchive && c.status === 'archived').map((c) => c.id));
   function add(c, branch, worktree, onMain) {
@@ -45,19 +52,23 @@ export function projectStatus(root, offline) {
     if (!onMain && branch === `change/${c.dirName}` && ['implemented', 'accepted'].includes(merged?.status)) return;
     if (TERMINAL.includes(c.status) || (onMain && c.inArchive && c.status === 'archived')) {
       active.delete(c.dirName);
+      sources.delete(c.dirName);
       return;
     }
     const pr = prs.find((p) => p.headRefName === branch);
+    const context = { onMain, onArchive: !!branch?.startsWith('archive/'), hasPr: !!pr };
+    sources.set(c.dirName, { change: c, onMain });
     active.set(c.dirName, {
       id: c.id, name: c.dirName, title: c.title ?? c.dirName, level: c.level, status: c.status,
       branch, worktree, pr: pr?.url ?? null, paths: c.paths ?? [], capabilities: c.capabilities ?? [],
       dependsOn: c.dependsOn ?? [], blockers: c.clarifications ? pendingBlockingClarifications(c).map((r) => r['问题']) : [],
-      next: nextStep(c, { onMain, hasPr: !!pr }), lastRecord: c.records?.at(-1) ?? null,
+      ...progress(c, context), next: nextStep(c, context), lastRecord: c.records?.at(-1) ?? null,
     });
   }
   for (const c of mainChanges) add(c, main, null, true);
   // 从远程、到本地分支、再到其 worktree，最后一份包含尚未提交的节点进展。
   const l0 = new Set();
+  const l0Refs = {};
   const defaultBranch = main?.replace(/^origin\//, '');
   for (const wt of worktrees.filter((w) => w.branch === defaultBranch)) {
     const current = !main?.startsWith('origin/') || git(['rev-parse', 'HEAD'], { cwd: wt.dir }) === git(['rev-parse', main], { cwd: root });
@@ -79,7 +90,7 @@ export function projectStatus(root, offline) {
   for (const kind of ['change', 'archive']) {
     for (const ref of [...refs].reverse()) {
       const branch = branchName(ref);
-      if (branchContext(branch).kind === 'l0') l0.add(branch);
+      if (branchContext(branch).kind === 'l0') { l0.add(branch); l0Refs[branch] = ref; }
       if (branchContext(branch).kind === kind) addBranch(branch, loadRefChanges(root, ref), null);
     }
     for (const wt of worktrees) {
@@ -104,9 +115,10 @@ export function projectStatus(root, offline) {
   const scheduled = capabilities.filter((r) => r.capability && !r.spec.includes(']('));
   scheduled.sort((a, b) => (Number(a['顺序']) || Infinity) - (Number(b['顺序']) || Infinity));
   const behind = main ? Number(git(['rev-list', '--count', `HEAD..${main}`], { cwd: root })) : null;
-  const workspace = { branch: currentBranch(root), behind, dirty: !!git(['status', '--porcelain'], { cwd: root }) };
-  return { main, workspace, changes, l0: [...l0], prs, overlaps, warnings,
+  const workspace = { branch: currentBranch(root), behind, dirty: !!git(['--no-optional-locks', 'status', '--porcelain'], { cwd: root }) };
+  const status = { main, workspace, changes, l0: [...l0], l0Refs, prs, overlaps, warnings,
     blockingQuestions: questions.filter((r) => r['问题'] && r['阻塞'] === '是' && !r['关闭日期'] && /^(待定)?$/.test(r['结论'])),
     completedCapabilities: capabilities.filter((r) => r.spec.includes('](')).map((r) => r.capability),
     nextCapability: scheduled.find((r) => !changes.some((c) => c.capabilities.includes(r.capability))) ?? null };
+  return { status, sources, mainChanges, prState };
 }

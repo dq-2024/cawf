@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # 把 controlled-agent-workflow 安装到目标项目。
-# 用法：install.sh [目标项目目录，默认为当前目录]
+# 用法：install.sh [目标项目目录，默认为当前目录] [--with-dashboard]
 # 只补缺失的文件，不覆盖已有文件；.workflow/ 与 .agents/skills/ 下的脚手架文件会更新到最新版本。
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-DEST="$(cd "${1:-.}" && pwd -P)"
+target=''
+dashboard=false
+for arg in "$@"; do
+  case "$arg" in
+    --with-dashboard) dashboard=true ;;
+    -*) echo "未知选项 $arg" >&2; exit 1 ;;
+    *) if [ -n "$target" ]; then echo '只能指定一个目标目录' >&2; exit 1; fi; target="$arg" ;;
+  esac
+done
+DEST="$(cd "${target:-.}" && pwd -P)"
+if [ "$dashboard" = true ] && [ ! -f "$SRC/dashboard/server.mjs" ]; then
+  echo '此安装源未包含面板，请从完整脚手架运行 cawf init --with-dashboard' >&2
+  exit 1
+fi
 DEF="$SRC/workflow"
 SKILLS="$SRC/skills"
 names=()
@@ -48,6 +61,10 @@ if [ "$DEF" != "$DEST/.workflow" ]; then
   mkdir -p "$DEST/.workflow/cli/lib"
   cp "$SRC/cli/cawf.mjs" "$DEST/.workflow/cli/"
   cp "$SRC"/cli/lib/*.mjs "$DEST/.workflow/cli/lib/"
+  if [ "$dashboard" = true ] || { [ -f "$DEST/.workflow/dashboard/server.mjs" ] && [ -f "$SRC/dashboard/server.mjs" ]; }; then
+    mkdir -p "$DEST/.workflow/dashboard"
+    cp -R "$SRC/dashboard/." "$DEST/.workflow/dashboard/"
+  fi
   printf '%s\n' "${names[@]}" > "$DEST/.workflow/skills.list"
   # 旧版本安装过、现已合并进 flows.md 和 skills 的文件，删除以免新会话读到过时规则
   rm -f "$DEST/.workflow/stages.md" "$DEST/.workflow/risk.md"
@@ -89,6 +106,7 @@ done
 
 echo "已安装到 $DEST"
 echo "  更新：.workflow/、.agents/skills/、.claude/skills"
+if [ -f "$DEST/.workflow/dashboard/server.mjs" ]; then echo '  项目面板：.workflow/cawf dashboard'; fi
 [ ${#created[@]} -gt 0 ] && printf '  新建：%s\n' "${created[@]}"
 [ ${#skipped[@]} -gt 0 ] && printf '  已存在，未覆盖：%s\n' "${skipped[@]}"
 echo

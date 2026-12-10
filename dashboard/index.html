@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light"><link rel="icon" href="data:,">
+  <title>工作台 · CAWF</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a href="#content" class="skip">跳到主要内容</a>
+  <aside class="rail">
+    <div class="wordmark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 20 8-14h9l-8 14zm10 6 8-14h8l-8 14z" fill="currentColor"/></svg><strong>CAWF</strong></div>
+    <div class="rail-project"><span class="overline">当前项目</span><strong id="project">正在读取…</strong></div>
+    <nav aria-label="项目导航">
+      <a href="#/home" data-page="home"><span data-icon="pulse"></span>工作台</a>
+      <a href="#/product" data-page="product"><span data-icon="book"></span>产品与决策</a>
+      <a href="#/specs" data-page="specs"><span data-icon="layers"></span>能力规格</a>
+      <a href="#/archive" data-page="archive"><span data-icon="archive"></span>交付归档</a>
+    </nav>
+    <div class="rail-foot"><span class="dot"></span>本机只读</div>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <div class="heading"><h1 id="title">工作台</h1><p id="subtitle" class="muted"></p></div>
+      <div class="tools">
+        <div class="search"><span data-icon="search"></span><input id="query" type="search" autocomplete="off" aria-label="全局搜索" placeholder="搜索工作、资料、证据…"><kbd>/</kbd></div>
+        <div class="sync">
+          <span id="stamp" role="status">正在加载</span>
+          <select id="interval" aria-label="自动刷新间隔"><option value="0" selected>不自动刷新</option><option value="15">每 15 秒</option><option value="30">每 30 秒</option><option value="60">每 1 分钟</option></select>
+          <button id="refresh" aria-label="立即刷新" title="立即刷新"><span data-icon="refresh"></span></button>
+        </div>
+      </div>
+    </header>
+    <div class="workspace">
+      <main id="content" tabindex="-1">
+        <p id="error" class="notice" role="alert" hidden></p><div id="warnings"></div><div id="view" aria-label="工作台"></div>
+      </main>
+      <dialog id="drawer" aria-labelledby="detail-title"><header><div><div id="detail-kind" class="overline"></div><h2 id="detail-title"></h2></div><button id="close" aria-label="关闭详情" title="关闭详情 (Esc)">×</button></header><div id="detail"></div></dialog>
+    </div>
+  </div>
+</body></html>

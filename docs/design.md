@@ -81,6 +81,7 @@
 
 ```
 cawf、cli/              CLI 入口、实现与集成测试
+dashboard/              可选安装的本机只读项目面板
 install.sh              安装脚本，供 cawf init 调用
 skills/                 workflow、onboard 与各节点 skill
 workflow/
@@ -116,6 +117,7 @@ CLI 不是人的操作界面，而是给 AI、客户端 hooks、git hooks、CI �
 | `cawf verify [--quick]` | 运行配置的验证命令 |
 | `cawf trace <id>` | 输出 AC → 任务 → 测试 → 证据 |
 | `cawf new`、`cawf archive`、`cawf init` | 取代 skill 中的编号分配、归档移动和 install.sh |
+| `cawf dashboard` | 可选的本机只读面板，`cawf init --with-dashboard` 安装，供人查看项目现状 |
 
 输出为可读文本，加 `--json` 选项；退出码 0 通过、1 失败、2 阻断。
 

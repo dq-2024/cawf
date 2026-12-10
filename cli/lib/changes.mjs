@@ -114,6 +114,7 @@ export function loadWorktreeChanges(root) {
     const abs = path.join(root, base);
     let entries = [];
     try {
+      if (fs.realpathSync(abs) !== path.join(fs.realpathSync(root), base)) continue;
       entries = fs.readdirSync(abs, { withFileTypes: true });
     } catch {
       continue;
@@ -121,7 +122,8 @@ export function loadWorktreeChanges(root) {
     for (const e of entries) {
       if (!e.isDirectory() || (base === 'changes' && e.name === 'archive')) continue;
       const dir = `${base}/${e.name}`;
-      const files = new Set(fs.readdirSync(path.join(root, dir)).filter((f) => ARTIFACTS.includes(f)));
+      const files = new Set(fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+        .filter((f) => f.isFile() && ARTIFACTS.includes(f.name)).map((f) => f.name));
       const cache = new Map();
       const read = (f) => {
         if (!cache.has(f)) cache.set(f, fs.readFileSync(path.join(root, dir, f), 'utf8'));
@@ -169,7 +171,9 @@ export function sourceReader(root, source) {
   if (source === 'worktree') {
     return (rel) => {
       try {
-        return fs.readFileSync(path.join(root, rel), 'utf8');
+        const file = path.resolve(fs.realpathSync(root), rel);
+        if (!file.startsWith(`${fs.realpathSync(root)}${path.sep}`) || fs.realpathSync(file) !== file) return null;
+        return fs.readFileSync(file, 'utf8');
       } catch {
         return null;
       }
@@ -180,30 +184,58 @@ export function sourceReader(root, source) {
 
 export const findById = (changes, id) => changes.filter((c) => c.dirId === id || c.id === id);
 
-/** 按状态推断下一步（flows.md 第 3 节）。onMain：该版本位于 main。 */
-export function nextStep(c, { onMain = false, hasPr = false } = {}) {
+/**
+ * 按状态推断所处阶段与下一步（flows.md 第 3 节），CLI 与面板共用。
+ * phase：0 准备、1 实现、2 审查与合并、3 验收与归档，终止时为 null。
+ * onMain：该版本位于 main；onArchive：该版本位于 archive/ 分支（合并后的验收）。
+ */
+export function progress(c, { onMain = false, onArchive = false, hasPr = false } = {}) {
   const L = c.level;
   switch (c.status) {
     case 'draft':
-      return L === 'L2' ? 'plan → 关口：批准 change + tasks' : '关口：批准 change';
+      return { phase: 0, step: L === 'L2' ? 'approve-change-tasks' : 'approve-change' };
     case 'approved':
-      if (L === 'L3' && !hasDesignApproval(c)) return 'design + plan → 关口：批准 design + tasks';
-      return L === 'L3' ? 'test-first → apply' : 'apply';
+      if (L === 'L3' && !hasDesignApproval(c)) return { phase: 0, step: 'approve-design' };
+      return { phase: 1, step: L === 'L3' ? 'test-first' : 'apply' };
     case 'in-progress':
-      return 'apply';
+      return { phase: 1, step: 'apply' };
     case 'implemented':
-      if (onMain) return L === 'L1' ? '异常：L1 应随 PR 归档' : '部署后验收（用户说“验收 NNN”）';
-      return hasPr ? '等待合并 PR（用户）' : L === 'L1' ? 'review → archive → PR' : 'review → PR';
+      if (onMain || onArchive) return { phase: 3, step: L === 'L1' ? 'l1-on-main' : 'accept' };
+      return { phase: 2, step: hasPr ? 'merge-pr' : 'review' };
     case 'accepted':
-      return 'archive';
+      return { phase: 3, step: 'archive' };
     case 'archived':
-      return onMain ? '完成' : hasPr ? '等待合并归档 PR（用户）' : '提交归档 PR';
+      return { phase: 3, step: onMain ? 'done' : hasPr ? 'merge-archive-pr' : 'archive-pr' };
     case 'rejected':
     case 'abandoned':
-      return '已终止';
+      return { phase: null, step: 'terminated' };
     default:
-      return '状态无效';
+      return { phase: 0, step: 'invalid' };
   }
+}
+
+const STEP_TEXT = {
+  'approve-change-tasks': 'plan → 关口：批准 change + tasks',
+  'approve-change': '关口：批准 change',
+  'approve-design': 'design + plan → 关口：批准 design + tasks',
+  'test-first': 'test-first → apply',
+  apply: 'apply',
+  'l1-on-main': '异常：L1 应随 PR 归档',
+  accept: '部署后验收（用户说“验收 NNN”）',
+  'merge-pr': '等待合并 PR（用户）',
+  review: (c) => (c.level === 'L1' ? 'review → archive → PR' : 'review → PR'),
+  archive: 'archive',
+  done: '完成',
+  'merge-archive-pr': '等待合并归档 PR（用户）',
+  'archive-pr': '提交归档 PR',
+  terminated: '已终止',
+  invalid: '状态无效',
+};
+
+/** CLI 输出的下一步说明。 */
+export function nextStep(c, context) {
+  const text = STEP_TEXT[progress(c, context).step];
+  return typeof text === 'function' ? text(c) : text;
 }
 
 export const isActive = (c) => !['rejected', 'abandoned'].includes(c.status);

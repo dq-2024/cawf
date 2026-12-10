@@ -70,7 +70,7 @@ export function currentBranch(root, explicit) {
 
 /** 运行任意程序（不经过 shell）；失败时返回 null。 */
 export function runQuiet(cmd, cmdArgs, { cwd } = {}) {
-  const r = spawnSync(cmd, cmdArgs, { cwd, encoding: 'utf8' });
+  const r = spawnSync(cmd, cmdArgs, { cwd, encoding: 'utf8', timeout: 8000 });
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 

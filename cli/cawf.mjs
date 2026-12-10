@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { loadWorktreeChanges } from './lib/changes.mjs';
@@ -11,7 +12,8 @@ import { checkChange, gate, selectChange, testIndex, traceChange } from './lib/v
 const flag = { type: 'boolean' };
 const value = { type: 'string' };
 const commands = {
-  init: { usage: '[项目目录]', max: 1 },
+  init: { usage: '[项目目录] [--with-dashboard]', max: 1, options: { 'with-dashboard': flag } },
+  dashboard: { usage: '[--offline] [--no-open] [--port 端口]', options: { offline: flag, 'no-open': flag, port: value } },
   status: { usage: '[--offline]', options: { offline: flag } },
   new: { usage: '<slug> --level L1|L2|L3 [--worktree 目录]', min: 1, max: 1, options: { level: value, worktree: value } },
   check: { usage: '[编号]', max: 1 },
@@ -36,16 +38,22 @@ function verify(root, cfg, quick) {
   return runs;
 }
 
-function run(name, positionals, opts) {
+async function run(name, positionals, opts) {
   const [arg] = positionals;
   const root = repoRoot();
   switch (name) {
     case 'init': {
       const dest = path.resolve(arg ?? '.');
       const script = fileURLToPath(new URL('../install.sh', import.meta.url));
-      const result = spawnSync('bash', [script, dest], { encoding: 'utf8' });
+      const result = spawnSync('bash', [script, dest, ...(opts['with-dashboard'] ? ['--with-dashboard'] : [])], { encoding: 'utf8' });
       if (result.status !== 0) throw new CliError((result.error?.message ?? result.stderr).trim());
       return { dir: dest, message: result.stdout.trim() };
+    }
+    case 'dashboard': {
+      const module = new URL('../dashboard/server.mjs', import.meta.url);
+      if (!existsSync(module)) throw new CliError('尚未安装面板。请从脚手架运行 cawf init <项目目录> --with-dashboard');
+      const { start } = await import(module);
+      return start(root, opts);
     }
     case 'status': return projectStatus(root, opts.offline);
     case 'new': return withLock(root, () => newChange(root, arg, opts.level, opts.worktree));
@@ -72,6 +80,7 @@ function run(name, positionals, opts) {
 function render(name, r) {
   switch (name) {
     case 'init': return r.message;
+    case 'dashboard': return `项目面板 ${r.url}\n按 Ctrl+C 停止服务`;
     case 'new': return `已在 ${r.worktree} 的 ${r.branch} 创建 ${r.dir}/change.md`;
     case 'archive': return `已归档到 ${r.dir}`;
     case 'gate': return `允许 ${r.file}（${r.floor}，${r.branch}）`;
@@ -103,7 +112,7 @@ try {
     const spec = commands[name];
     const { values, positionals } = args(rest, spec.options ?? {});
     if (positionals.length < (spec.min ?? 0) || positionals.length > (spec.max ?? 0)) throw new CliError(`用法：cawf ${name} ${spec.usage}`);
-    const result = run(name, positionals, values);
+    const result = await run(name, positionals, values);
     console.log(json ? JSON.stringify(result) : render(name, result));
     if (result.ok === false) process.exitCode = 1;
   }
