@@ -12,7 +12,8 @@ import { checkChange, gate, selectChange, testIndex, traceChange } from './lib/v
 const flag = { type: 'boolean' };
 const value = { type: 'string' };
 const commands = {
-  init: { usage: '[项目目录] [--with-dashboard]', max: 1, options: { 'with-dashboard': flag } },
+  init: { usage: '[项目目录] [--with-dashboard] [--with-codex] [--with-opencode]', max: 1,
+    options: { 'with-dashboard': flag, 'with-codex': flag, 'with-opencode': flag } },
   dashboard: { usage: '[--offline] [--no-open] [--port 端口]', options: { offline: flag, 'no-open': flag, port: value } },
   status: { usage: '[--offline]', options: { offline: flag } },
   new: { usage: '<slug> --level L1|L2|L3 [--worktree 目录]', min: 1, max: 1, options: { level: value, worktree: value } },
@@ -45,7 +46,8 @@ async function run(name, positionals, opts) {
     case 'init': {
       const dest = path.resolve(arg ?? '.');
       const script = fileURLToPath(new URL('../install.sh', import.meta.url));
-      const result = spawnSync('bash', [script, dest, ...(opts['with-dashboard'] ? ['--with-dashboard'] : [])], { encoding: 'utf8' });
+      const flags = Object.keys(commands.init.options).filter((key) => opts[key]).map((key) => `--${key}`);
+      const result = spawnSync('bash', [script, dest, ...flags], { encoding: 'utf8' });
       if (result.status !== 0) throw new CliError((result.error?.message ?? result.stderr).trim());
       return { dir: dest, message: result.stdout.trim() };
     }

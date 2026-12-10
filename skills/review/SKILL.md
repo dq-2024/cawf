@@ -9,6 +9,8 @@ description: 独立审查与提交 PR 节点。L1–L3 的 change 状态为 impl
 
 按 `.workflow/flows.md` 第 5 节「独立上下文」选择执行方式，执行文件为 `.workflow/roles/reviewer.md`。
 
+已安装 Codex 或 OpenCode 适配器时，将指定 change 和 worktree 交给 `cawf-reviewer` 子 agent，由其独立运行检查并填写审查记录。
+
 审查结果写入 `changes/NNN-<slug>/review.md`（模板 `.workflow/templates/review.md`），L1 只写发现和未验证范围。
 
 有 CLI 时运行 `.workflow/cawf check NNN` 和 `.workflow/cawf trace NNN` 核对结构和 AC 引用，再按 reviewer 角色审查测试是否真正证明了行为。

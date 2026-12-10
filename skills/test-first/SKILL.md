@@ -9,6 +9,8 @@ description: 独立测试节点，L3 在 design 与 tasks 批准后、实现之�
 
 执行方式按 `.workflow/flows.md` 第 5 节「独立上下文」选择；新会话时请用户说“按 test-first 为 change NNN 写测试”。
 
+已安装 Codex 或 OpenCode 适配器时，由主会话向 `cawf-test-first` 子 agent 提供编号、工作目录和本文件路径。设计与任务获准后再派发。
+
 ## 执行者只读这些
 
 change.md（范围、Spec 变化、验收标准）、design.md（契约、数据变更、安全检查）、相关 spec、现有测试的结构与工具。不要先读将要修改的实现代码，只看需要调用的接口签名。

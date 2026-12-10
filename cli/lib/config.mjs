@@ -11,6 +11,10 @@ export const CONTROL_FLOORS = [
   { glob: '.githooks/**', level: 'L2' },
   { glob: '.workflow/**', level: 'L2' },
   { glob: '.claude/settings*.json', level: 'L2' },
+  { glob: '.codex/**', level: 'L2' },
+  { glob: '.opencode/**', level: 'L2' },
+  { glob: 'opencode.json', level: 'L2' },
+  { glob: 'opencode.jsonc', level: 'L2' },
   { glob: '.agents/skills/**', level: 'L2' },
   { glob: '.claude/skills/**', level: 'L2' },
 ];

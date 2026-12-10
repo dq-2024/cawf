@@ -35,6 +35,23 @@ cd /path/to/your-project
 
 服务监听 `127.0.0.1`，也可用 `localhost` 访问，按 Ctrl+C 停止。可用 `--no-open` 只输出访问地址，或用 `--port` 指定端口。首次普通安装仅包含 CLI，已经选装面板的项目从完整脚手架升级时会同时更新面板。
 
+#### 可选安装 Codex 与 OpenCode 适配器
+
+在项目目录外从脚手架运行以下命令，两个选项可以单独使用，也可以与 `--with-dashboard` 一起使用。
+
+```bash
+/path/to/controlled-agent-workflow/cawf init /path/to/your-project --with-codex --with-opencode
+```
+
+| 客户端 | 编辑前 | 快速验证 | 首次启用 |
+| --- | --- | --- | --- |
+| 本地 Codex | `PreToolUse` 对 `apply_patch` 的每个新增、修改、删除与移动路径调用 `cawf gate` | `Stop` 运行 `cawf verify --quick`。失败时请求一次续轮，仍然失败则显示原因 | 在 Codex 中信任目标项目，打开 `/hooks` 检查并信任 `.codex/hooks.json` 中的两条定义 |
+| OpenCode V2 | 本地插件在 `edit` 权限检查中逐个核对资源，保留客户端原有权限决策 | 有编辑检查的会话进入空闲时运行 `cawf verify --quick`，失败时将结果发回该会话 | OpenCode 从 `.opencode/plugins/cawf/` 加载插件，必要时使用 `/reload` |
+
+快速验证使用 `workflow.config.json` 中的 `commands.quick`。留空会跳过自动验证。两个客户端均提供 `cawf-reviewer` 和 `cawf-test-first`，直接复用脚手架的审查角色和 L3 独立测试 skill。客户端钩子的覆盖范围是表中列出的编辑接口，shell 等其他写入途径的提交检查属于 P3。
+
+已有项目的 Codex hooks 会保留。遇到同名自定义角色或插件入口时，安装器会报告具体路径。以后从完整脚手架重新安装，已选装的适配器会随之升级。
+
 ### 2. 接入
 
 在项目目录打开任意 AI 客户端，说：
@@ -145,7 +162,7 @@ docs/design.md            设计文档
 | P3 | git hooks、GitHub Actions 模板 | 未开始 |
 | P4 | Claude Code 适配器（编辑前拦截、reviewer 子 agent） | 未开始 |
 | P5 | 在真实项目上试跑与校准 | 未开始 |
-| P6 | Codex、OpenCode 适配器 | 未开始 |
+| P6 | 本地 Codex、OpenCode V2 适配器 | 已实现，可选安装 |
 
 目前 AI 可在编辑前调用 `gate`，在交付前调用 `check` 和 `verify`。提交与 CI 阶段自动调用这些检查属于 P3。
 

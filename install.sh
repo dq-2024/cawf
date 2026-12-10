@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # 把 controlled-agent-workflow 安装到目标项目。
-# 用法：install.sh [目标项目目录，默认为当前目录] [--with-dashboard]
+# 用法：install.sh [目标项目目录] [--with-dashboard] [--with-codex] [--with-opencode]
 # 只补缺失的文件，不覆盖已有文件；.workflow/ 与 .agents/skills/ 下的脚手架文件会更新到最新版本。
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 target=''
 dashboard=false
+adapters=()
 for arg in "$@"; do
   case "$arg" in
     --with-dashboard) dashboard=true ;;
+    --with-codex) adapters+=(codex) ;;
+    --with-opencode) adapters+=(opencode) ;;
     -*) echo "未知选项 $arg" >&2; exit 1 ;;
     *) if [ -n "$target" ]; then echo '只能指定一个目标目录' >&2; exit 1; fi; target="$arg" ;;
   esac
@@ -55,6 +58,9 @@ copy_if_absent() { # $1 源文件  $2 目标文件
 }
 
 # 1. 工作流定义、角色、模板：属于脚手架，总是更新
+if [ "${#adapters[@]}" -gt 0 ] || [ -d "$DEST/.workflow/adapters" ]; then
+  node "$SRC/cli/lib/install-adapters.mjs" "$SRC" "$DEST" ${adapters[@]+"${adapters[@]}"}
+fi
 mkdir -p "$DEST/.workflow"
 if [ "$DEF" != "$DEST/.workflow" ]; then
   cp "$DEF/flows.md" "$SRC/cawf" "$SRC/install.sh" "$DEST/.workflow/"
@@ -107,6 +113,9 @@ done
 echo "已安装到 $DEST"
 echo "  更新：.workflow/、.agents/skills/、.claude/skills"
 if [ -f "$DEST/.workflow/dashboard/server.mjs" ]; then echo '  项目面板：.workflow/cawf dashboard'; fi
+for client in codex opencode; do
+  if [ -f "$DEST/.workflow/adapters/$client/enabled" ]; then echo "  已安装 $client 适配器"; fi
+done
 [ ${#created[@]} -gt 0 ] && printf '  新建：%s\n' "${created[@]}"
 [ ${#skipped[@]} -gt 0 ] && printf '  已存在，未覆盖：%s\n' "${skipped[@]}"
 echo

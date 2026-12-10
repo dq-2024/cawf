@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "PreToolUse": [{"matcher": "^apply_patch$", "hooks": [{"type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\" || exit 2", "statusMessage": "CAWF 检查编辑范围"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "node \"$(git rev-parse --show-toplevel)/.workflow/adapters/codex/hook.mjs\" || exit 2", "statusMessage": "CAWF 快速验证"}]}]
+  }
+}

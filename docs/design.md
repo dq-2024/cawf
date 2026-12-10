@@ -89,7 +89,8 @@ workflow/
   roles/reviewer.md     独立审查角色
   templates/            产物模板、AGENTS.md、workflow.config.json、PR 模板
 docs/design.md          本文档
-（规划）enforcement/、adapters/、examples/
+adapters/               Codex、OpenCode V2 的项目级钩子和子 agent
+（规划）enforcement/、examples/
 ```
 
 ### 6.2 安装到目标项目后
@@ -132,14 +133,16 @@ CLI 不是人的操作界面，而是给 AI、客户端 hooks、git hooks、CI �
 
 git hooks 可以被 `--no-verify` 跳过，所以 CI 重复所有硬检查。
 
-## 9. 客户端适配（规划）
+## 9. 客户端适配
 
 | 能力 | Claude Code | Codex | OpenCode |
 | --- | --- | --- | --- |
 | 项目指引 | `CLAUDE.md` → `@AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
 | Skills | `.claude/skills` 软链接 | `.agents/skills` | 读取 `.agents/skills` |
-| 编辑前拦截 / 结束前验证 | `PreToolUse` / `Stop` hook | 待核实 | 插件事件，待核实 |
-| 独立审查与独立测试 | 子 agent | 待核实，否则新会话 | agent 配置 |
+| 编辑前拦截 / 快速验证 | `PreToolUse` / `Stop` hook（规划） | 本地项目 `PreToolUse`、`Stop` | V2 `permission.evaluate` 编辑检查、`session.idle` 验证反馈 |
+| 独立审查与独立测试 | 子 agent（规划） | `.codex/agents/*.toml` | `.opencode/agents/*.md` |
+
+两个适配器分别通过 `cawf init --with-codex` 和 `--with-opencode` 安装，共享 `cawf gate` 与 `cawf verify --quick`。OpenCode 的空闲事件发生在回合结束后，验证失败反馈到原会话。Codex 的 Stop 可以要求当前回合继续处理。
 
 ## 10. 落地计划
 
@@ -151,7 +154,7 @@ git hooks 可以被 `--no-verify` 跳过，所以 CI 重复所有硬检查。
 | P3 | git hooks、GitHub Actions 模板 | 未开始 |
 | P4 | Claude Code 适配器 | 未开始 |
 | P5 | 真实项目试跑与校准 | 未开始 |
-| P6 | Codex、OpenCode 适配器 | 未开始 |
+| P6 | Codex、OpenCode 适配器 | 已实现，覆盖安装升级、路径检查和快速验证 |
 
 ## 11. 已决与待定
 
@@ -159,4 +162,4 @@ git hooks 可以被 `--no-verify` 跳过，所以 CI 重复所有硬检查。
 - 已决：文档、模板、提交信息用中文；代码标识符、目录、分支名、frontmatter 键用英文。
 - 已决：一期只支持 GitHub。
 - 已决：审批在对话中进行，AI 照录用户原话。
-- 待定：Codex hooks 与子 agent、OpenCode 插件事件的具体格式（P6 前核实）。
+- P6 接口依据见 [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex 子 agent](https://developers.openai.com/codex/subagents/)、[OpenCode V2 服务端插件](https://opencode.ai/docs/build/plugins/server) 和 [OpenCode agents](https://opencode.ai/docs/agents)。
