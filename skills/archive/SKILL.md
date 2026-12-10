@@ -1,25 +1,20 @@
 ---
 name: archive
-description: 归档节点。change 已验收（L2/L3）或 L1 修复改变了 spec 时使用：把 delta spec 合并进 specs/<capability>/spec.md，change 目录移入 changes/archive/。
+description: 归档节点。change 已验收（L2/L3），或 L1 已合并时使用：把 Spec 变化合并进 specs/<capability>/spec.md，change 目录移入 changes/archive/。
 ---
 
 # archive：归档
 
-模板：`.workflow/templates/spec.md`。
+模板：`.workflow/templates/spec.md`。`specs/` 是共享文件，可能有其他 change 刚归档到同一个 spec。
 
-## 步骤
+1. 在 change 分支上合并最新 main，基于合并后的 spec 修改；冲突按 `.workflow/flows.md` 第 7 节处理。
+2. 对「Spec 变化」中的每一条：
+   - spec 文件不存在时用模板创建。
+   - 新增：追加到「需求」，注明来源 `NNN-ACn`。
+   - 修改：替换原条目，更新来源。
+   - 删除：删除原条目。
+3. 自查：每一条变化都已反映到 spec，spec 中没有残留已删除的需求。更新 spec 头部“最后更新”；PRD 能力清单中该能力的 spec 列改为链接。
+4. 状态改为 `archived`，在「记录」写最后一行，执行 `git mv changes/NNN-<slug> changes/archive/NNN-<slug>`。
+5. 提交 `docs(specs): 归档 change NNN`，告诉用户 spec 中哪些条目变了。
 
-1. 对 change 的每个 capability：
-   - `specs/<capability>/spec.md` 不存在时，用模板创建。
-   - **新增需求**：追加到「需求」节，注明来源 `change NNN-ACn`。
-   - **修改需求**：替换原条目内容，更新来源。
-   - **删除需求**：删除原条目。
-   - 更新头部“最后更新”。
-2. 自查：delta 中每一条新增、修改、删除都已反映到 spec；spec 中没有残留被删除的需求。
-3. 把 change 状态改为 `archived`，在「进展记录」追加最后一行，然后执行 `git mv changes/NNN-<slug> changes/archive/NNN-<slug>`。
-4. 提交：`docs(specs): 归档 change NNN`。
-5. 告诉用户归档完成，以及 specs 中哪些条目发生了变化。
-
-## L1 的情况
-
-L1 修复只是让行为回到 spec 描述时，spec 不变：直接把状态改为 `archived` 并移动目录，不改 spec。
+Spec 变化为“无”时，跳过第 1–3 步，只执行第 4、5 步。

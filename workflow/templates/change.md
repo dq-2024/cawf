@@ -1,21 +1,22 @@
 ---
 id: "NNN"
 slug: short-english-slug
-level: L2            # L1 | L2 | L3，判断规则见 .workflow/risk.md
+level: L2            # L1 | L2 | L3，规则见 .workflow/flows.md 第 2 节
 status: draft        # draft | approved | in-progress | implemented | accepted | archived | rejected | abandoned
 capabilities: []     # 影响的 specs/<capability>，如 [auth, billing]
-paths: []            # 本 change 允许修改的源码路径 glob，如 ["src/auth/**", "tests/auth/**"]
+paths: []            # 允许修改的文件 glob（含测试），如 ["src/auth/**", "tests/auth/**"]
+depends_on: []       # 与其他进行中 change 有重叠时写明依赖的编号，如 ["011"]
 ---
 
 # NNN — 变更标题
 
 ## 级别理由
 
-一句话说明为什么是这个级别（对照 risk.md 的判断规则）。
+一句话。
 
 ## 背景
 
-为什么要改；L1 写问题现象与复现步骤。
+为什么要改。L1 写问题现象与复现步骤。
 
 ## 范围
 
@@ -23,57 +24,32 @@ paths: []            # 本 change 允许修改的源码路径 glob，如 ["src/a
 
 **不做**：
 
-## Delta spec
+## Spec 变化
 
-只写相对 `specs/<capability>/spec.md` 的变化。L1 若不改变 spec，写“无，行为回到 spec 现有描述”。
+相对 `specs/<capability>/spec.md` 的变化，每条标明动作。L1 若不改变 spec，写“无”。
 
-### 新增需求
-
-#### 需求：<名称>（capability: <capability>）
-
-可测试的陈述句。
-
-### 修改需求
-
-#### 需求：<现有需求名称>（capability: <capability>）
-
-修改后的完整陈述；原文见 spec，此处说明改了什么。
-
-### 删除需求
-
-#### 需求：<现有需求名称>（capability: <capability>）
-
-删除理由。
+- 新增 `<capability>`：<需求名> — 可测试的陈述句
+- 修改 `<capability>`：<现有需求名> — 修改后的完整陈述
+- 删除 `<capability>`：<现有需求名> — 删除理由
 
 ## 验收标准
 
-每条 AC 一行，编号在本 change 内唯一。测试标题须带 `[NNN-ACn]` 前缀。
+编号在本 change 内唯一；测试标题带 `[NNN-ACn]`。
 
 - **AC1**：Given …，When …，Then …
-- **AC2**：Given …，When …，Then …
 
 ## 澄清记录
 
 | # | 问题 | 结论 | 阻塞 |
 | --- | --- | --- | --- |
-| Q1 | | 待定 | 是 |
 
-阻塞列为“是”且结论为“待定”的问题存在时，不能批准。
+阻塞且结论待定的问题存在时，不能请求批准。
 
 ## 风险与回滚
 
-可能影响的现有功能、数据风险、回滚方式。
+## 记录
 
-## 审批记录
+只记用户批准（照录原话）和节点切换；规则见 `.workflow/flows.md` 第 5 节。
 
-只在用户明确同意后追加，原话照录。规则见 `.workflow/flows.md` 第 4 节。
-
-| 时间 | 动作 | 用户原话 | 客户端/模型 |
-| --- | --- | --- | --- |
-
-## 进展记录
-
-每完成一个节点追加一行，供任何客户端的新会话接续。
-
-| 时间 | 节点 | 结果 | 下一步 |
+| 时间 | 事件 | 内容 | 客户端/模型 |
 | --- | --- | --- | --- |

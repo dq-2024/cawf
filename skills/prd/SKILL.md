@@ -1,26 +1,25 @@
 ---
 name: prd
-description: 需求分析节点。brief 结论为做之后，或用户要求修改需求基线时使用：编写或更新 product/prd.md 与 open-questions.md，维护版本号与决策记录。
+description: 需求分析节点。brief 结论为做之后，或用户要改变产品目标、范围、非功能需求时使用：编写或更新 product/prd.md 与 open-questions.md，维护版本号与决策记录。
 ---
 
 # prd：需求分析
 
-角色：`.workflow/roles/analyst.md`。模板：`.workflow/templates/prd.md`、`.workflow/templates/open-questions.md`。
+模板：`.workflow/templates/prd.md`、`.workflow/templates/open-questions.md`。
+
+PRD 只写产品意图：目标与用户、角色、核心流程、能力清单、非功能需求、不做的事、决策记录。能力的具体行为写在 change 中，归档后进入 spec，不在 PRD 里展开。
 
 ## 新建
 
-1. 以 `product/brief.md` 为输入，按模板写 `product/prd.md`。功能需求按能力分节，每节标注 `capability`，名称用英文短词，将来对应 `specs/<capability>/`。
-2. 需求写成可测试的陈述句；不能确定的点写入 `product/open-questions.md`，标注是否阻塞。
-3. 关口：阻塞问题全部关闭后，请用户批准需求基线；批准后把 PRD 状态改为“已批准”，在 §1.1 决策记录中写一行。
-4. 下一步：有界面时建议 `prototype`；否则按能力拆成若干 change（见 `.workflow/flows.md` 第 3 节“拆分”）。
+1. 以 `product/brief.md` 为输入写 `product/prd.md`。能力清单中每项能力取一个英文短名，对应将来的 `specs/<capability>/`。
+2. 不能确定的点写入 `product/open-questions.md`，标明是否阻塞。一次最多问用户 5 个问题，附上你的建议。
+3. 关口：阻塞问题都有结论后请用户批准；批准后状态改为“已批准”，在决策记录中写一行并照录原话。
+4. 下一步：有界面时建议 `prototype`；否则按 `.workflow/flows.md` 第 4 节拆分为 change。
 
-## 修改已批准的 PRD
+## 修改
 
-1. 先说明改动影响哪些能力、哪些已有 change 或 spec。
-2. 修改正文，按模板中的版本规则提升版本号，在 §1.1 记录决策与用户原话。
-3. 影响到代码的部分，拆成 change，交回 `workflow` 编排。
+1. 说明改动影响哪些能力、进行中的 change 和已有 spec。
+2. 修改正文，按模板规则提升版本号，在决策记录中照录用户原话。
+3. 影响到代码的部分拆成 change，交回 `workflow`。
 
-## 不要做
-
-- 不要把口头需求直接交给实现；先写进 PRD 或 change。
-- 不要自己关闭开放问题；结论必须来自用户。
+不要自己关闭开放问题，结论必须来自用户。

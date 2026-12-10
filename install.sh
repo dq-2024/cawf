@@ -27,7 +27,9 @@ copy_if_absent() { # $1 源文件  $2 目标文件
 
 # 1. 工作流定义、角色、模板：属于脚手架，总是更新
 mkdir -p "$DEST/.workflow"
-cp "$SRC/workflow/flows.md" "$SRC/workflow/stages.md" "$SRC/workflow/risk.md" "$DEST/.workflow/"
+cp "$SRC/workflow/flows.md" "$DEST/.workflow/"
+# 旧版本安装过、现已合并进 flows.md 和 skills 的文件，删除以免新会话读到过时规则
+rm -f "$DEST/.workflow/stages.md" "$DEST/.workflow/risk.md"
 rm -rf "$DEST/.workflow/roles" "$DEST/.workflow/templates"
 cp -R "$SRC/workflow/roles" "$SRC/workflow/templates" "$DEST/.workflow/"
 
