@@ -12,8 +12,9 @@ export function priorities({ items, overlaps, project }, now = Date.now()) {
     }
   }
   for (const d of project.decisions) {
+    const doc = project.documents.find((doc) => (doc.id ?? doc.file) === d.target);
     queue.push({ type: d.blocking ? '阻塞问题' : '待确认', rank: d.blocking ? 0 : 1, title: d.text,
-      reason: project.documents.find((doc) => doc.file === d.target)?.title || '产品决策', doc: d.target });
+      reason: doc ? `${doc.file.split('/').at(-1)} · ${doc.source.split(' · ')[0]}` : '产品决策', doc: d.target, term: d.term });
   }
   for (const o of overlaps) queue.push({ type: '范围重叠', rank: 2, title: o.changes.join(' / '), reason: [...o.capabilities, ...o.paths].join('、'), item: o.changes[0] });
   // 已因阻塞或待确认列出的工作不再重复提示停滞；范围重叠只是提醒，不影响停滞提示。
@@ -42,7 +43,7 @@ export function activity(items, recent = []) {
 
 export function catalog(data) {
   const entries = data.project.documents.map((d) => ({ title: d.title, source: d.file, text: d.text,
-    page: d.kind === '能力' ? 'specs' : 'product', params: { doc: d.file }, kind: d.kind }));
+    page: d.kind === '能力' ? 'specs' : 'product', params: { doc: d.id ?? d.file }, kind: d.kind }));
   for (const [page, items] of [['home', data.items], ['archive', data.recent]]) {
     for (const i of items) {
       const kind = page === 'home' ? '进行中' : '归档';

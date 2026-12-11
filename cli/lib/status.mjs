@@ -120,5 +120,5 @@ export function collectStatus(root, { fetchRefs, readPrs }) {
     blockingQuestions: questions.filter((r) => r['问题'] && r['阻塞'] === '是' && !r['关闭日期'] && /^(待定)?$/.test(r['结论'])),
     completedCapabilities: capabilities.filter((r) => r.spec.includes('](')).map((r) => r.capability),
     nextCapability: scheduled.find((r) => !changes.some((c) => c.capabilities.includes(r.capability))) ?? null };
-  return { status, sources, mainChanges, prState };
+  return { status, sources, mainChanges, worktrees, prState };
 }

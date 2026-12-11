@@ -80,6 +80,53 @@ test('默认分支的业务资料和交付状态、其他 worktree 的任务与�
   assert.equal(state.overlaps.length, 1);
 });
 
+test('需求基线、多个工作树中的草稿和原型可分别定位，只有明确待确认的页面进入队列', (t) => {
+  const root = fixture(t);
+  const parallel = fixture(t), other = fixture(t);
+  const git = (...args) => run(root, 'git', ...args);
+  const prd = 'product/prd.md', pages = 'prototype/pages.md';
+  const requirement = (version, state) => `# 订单需求\n\n| 版本 | ${version} |\n| --- | --- |\n| 状态 | ${state} |\n\n| capability | 说明 | 顺序 | spec |\n| --- | --- | --- | --- |\n| orders | 订单 | 1 | |\n`;
+  git('init', '-b', 'main');
+  write(root, prd, requirement('v1', '已批准'));
+  git('add', '.');
+  const commit = (msg) => git('-c', 'user.name=测试', '-c', 'user.email=test@example.invalid', 'commit', '-m', msg);
+  commit('旧基线');
+  git('worktree', 'add', '-b', 'change/001-orders', parallel);
+  git('worktree', 'add', '-b', 'design', other);
+  write(root, prd, requirement('v2', '已批准'));
+  git('add', '.'); commit('需求基线');
+  write(parallel, prd, requirement('v3', '草稿'));
+  write(parallel, 'changes/001-orders/change.md', '---\nid: "001"\nslug: orders\nlevel: L2\nstatus: draft\ncapabilities: [orders]\n---\n# 001 — 订单查询\n');
+  write(parallel, 'product/open-questions.md', '| 问题 | 阻塞 | 结论 |\n| --- | --- | --- |\n| 需要导出金额吗 | 是 | 待定 |\n');
+  const pageList = '| 页面 | 文件 | 能力或 change | 状态 |\n| --- | --- | --- | --- |\n| 导出页 | export.html | 001 | 待确认交互 |\n| 历史页 | history.html | orders | |\n';
+  write(parallel, pages, pageList);
+  let state = snapshot(root, true);
+  const docs = state.project.documents;
+  const versions = docs.filter((d) => d.file === prd);
+  assert.deepEqual(versions.map((d) => d.version), ['v2', 'v3']);
+  const [base, draft] = versions;
+  assert.equal(base.id, prd); assert.ok(base.baseline);
+  assert.match(draft.source, /change\/001-orders/);
+  assert.deepEqual(draft.changes, ['001-orders']);
+  assert.deepEqual(docs.find((d) => d.id === draft.questionDocs[0]).blockers, ['需要导出金额吗']);
+  const proto = docs.find((d) => d.file === pages);
+  assert.deepEqual(proto.changes, ['001-orders']);
+  assert.equal(proto.pages[1].status, '未记录');
+  const decisions = priorities(state).filter((q) => q.doc);
+  assert.deepEqual(decisions.map((q) => q.title), ['需要导出金额吗', '导出页 · 待确认交互']);
+  assert.equal(decisions[1].doc, proto.id); assert.equal(decisions[1].term, '导出页');
+  assert.equal(lookup(catalog(state), 'v3')[0].params.doc, draft.id);
+  write(other, prd, requirement('v3', '草稿'));
+  state = snapshot(root, true);
+  assert.equal(state.project.documents.filter((d) => d.file === prd).length, 2);
+  assert.equal(state.project.documents.find((d) => d.version === 'v3').sources.length, 2);
+  write(other, prd, requirement('v4', '待批准'));
+  write(parallel, pages, pageList.replace('待确认交互', '已确认'));
+  state = snapshot(root, true);
+  assert.deepEqual(state.project.documents.filter((d) => d.file === prd).map((d) => d.version).sort(), ['v2', 'v3', 'v4']);
+  assert.deepEqual(priorities(state).filter((q) => q.doc).map((q) => q.title), ['需要导出金额吗', '批准订单需求']);
+});
+
 test('已安装的服务只提供本机只读快照，手动重读可见最新资料', async (t) => {
   const root = fixture(t);
   run(root, cawf, 'init', '--with-dashboard');

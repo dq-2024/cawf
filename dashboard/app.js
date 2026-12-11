@@ -106,6 +106,34 @@ function roadmapBand() {
   return panel;
 }
 
+function productWorkPanel() {
+  const documents = data.project.documents;
+  const tracked = documents.filter((d) => d.pages || d.questionDocs);
+  const panel = box('需求与原型', tracked.length ? `${tracked.length} 份文档` : '暂无记录');
+  if (!tracked.length) return panel;
+  const list = el('div', null, 'roadmap-bar');
+  for (const d of tracked) {
+    const summary = [d.baseline ? '基线' : d.source.split(' · ')[0]];
+    if (d.pages) {
+      const pending = d.pages.filter((p) => p.needsUser).length;
+      summary.push(d.pages.length ? `${d.pages.length} 页` : '页面未记录');
+      if (pending) summary.push(`${pending} 待确认`);
+    } else {
+      const lists = documents.filter((q) => d.questionDocs.includes(q.id));
+      const blockers = new Set(lists.flatMap((q) => q.blockers));
+      summary.push(d.version, d.status);
+      if (blockers.size) summary.push(`${blockers.size} 个阻塞`);
+    }
+    const card = detailLink('', { doc: d.id }, 'cap');
+    const label = summary.filter(Boolean).join(' · ');
+    card.append(el('strong', d.file.split('/').at(-1)), el('small', label));
+    card.title = `${d.title} · ${label}`;
+    list.append(card);
+  }
+  panel.append(list);
+  return panel;
+}
+
 function home(params) {
   const view = $('view');
   const metrics = el('div', null, 'metrics');
@@ -120,7 +148,7 @@ function home(params) {
   const inbox = box('优先处理', queue.length ? `${queue.length} 条` : '', 'inbox');
   if (!queue.length) inbox.append(quiet('当前没有阻塞、待确认或停滞的事项。'));
   for (const q of queue) {
-    const a = detailLink('', q.item ? { item: q.item } : { doc: q.doc }, 'inbox-row');
+    const a = detailLink('', q.item ? { item: q.item } : { doc: q.doc, term: q.term || '' }, 'inbox-row');
     const text = el('div'); text.append(el('strong', q.title), el('small', q.reason));
     a.append(tag(q.type, q.tone || ['red', 'amber', 'blue'][q.rank]), text, el('span', '›', 'arrow')); inbox.append(a);
   }
@@ -134,7 +162,7 @@ function home(params) {
     feed.append(a);
   }
   if (!events.length) feed.append(quiet('还没有带时间的节点记录。'));
-  split.append(inbox, feed); view.append(split);
+  split.append(inbox, feed); view.append(split, productWorkPanel());
   const panel = box('工作看板', '按当前阶段归类');
   const nav = filters([['', '全部'], ...stages.map((s, i) => [String(i), `${s} ${data.items.filter((v) => v.lane === i).length}`])], 'stage'); panel.append(nav);
   const lanes = el('div', null, 'lanes');
@@ -172,9 +200,9 @@ function collection(page, params) {
   if (page === 'product') panel.append(filters([['', '全部'], ...[...new Set(docs.map((d) => d.kind))].map((k) => [k, k])], 'kind'));
   const list = el('div', null, 'doc-grid'); panel.append(list);
   for (const d of docs.filter((d) => !params.has('kind') || params.get('kind') === d.kind)) {
-    const a = detailLink('', { doc: d.file }, 'doc-card');
+    const a = detailLink('', { doc: d.id ?? d.file }, 'doc-card');
     const snippet = d.text.split('\n').find((line) => line.trim() && !/^[#|\-`]/.test(line.trim()));
-    a.append(el('small', d.kind + ' / ' + d.source), el('h3', d.title), el('p', snippet || '查看章节、内容及关联记录'), el('code', d.file)); list.append(a);
+    a.append(el('small', d.kind + ' / ' + d.source.split(' · ')[0]), el('h3', d.title), el('p', snippet || '查看章节、内容及关联记录'), el('code', d.file.split('/').at(-1))); list.append(a);
   }
   if (!list.children.length) list.append(quiet('当前分类暂无资料。'));
   if (page === 'product' && data.roadmap?.length) {
@@ -258,7 +286,8 @@ function renderView() {
 function showDetail(params) {
   const file = params.get('doc'), key = params.get('item');
   if (!file && !key) { if (drawer.open) drawer.close(); document.body.classList.remove('has-detail'); detailKey = ''; return; }
-  const pane = $('detail'); const doc = data.project.documents.find((d) => d.file === file);
+  const pane = $('detail'); const doc = data.project.documents.find((d) => (d.id ?? d.file) === file)
+    ?? data.project.documents.find((d) => d.file === file);
   const item = [...data.items, ...data.recent].find((i) => i.key === key);
   const tab = params.get('file') ? 'files' : params.get('tab') || 'summary';
   const identity = [file, key, tab, params.get('file'), params.get('term')].join('|');
@@ -269,20 +298,25 @@ function showDetail(params) {
   function related(title, relatedItems) {
     if (!relatedItems.length) return;
     pane.append(el('h3', title, 'section-title'));
-    for (const r of relatedItems) pane.append(detailLink(r.title, r.key ? { item: r.key } : { doc: r.file }, 'related'));
+    for (const r of relatedItems) pane.append(detailLink(r.title, r.key ? { item: r.key } : { doc: r.id ?? r.file }, 'related'));
   }
   function read(text, source) {
     return reader(text, { term: params.get('term'), resolveLink: (ref) => {
       const paths = [ref.split('#')[0]];
       try { paths.push(decodeURIComponent(new URL(ref, `http://docs/${source}`).pathname.slice(1))); } catch { return null; }
-      const hit = entries.find((e) => paths.includes(e.source));
+      const linked = data.project.documents.find((d) => paths.includes(d.file) && (doc?.questionDocs?.includes(d.id) || d.sources?.some((s) => doc?.sources?.includes(s))));
+      const hit = linked ? { params: { doc: linked.id } } : entries.find((e) => paths.includes(e.source));
       return hit ? current({ item: '', doc: '', tab: '', file: '', term: '', ...hit.params }) : null;
     } });
   }
   $('detail-kind').textContent = doc ? `${doc.kind} / 阅读` : [item?.level, item?.key].filter(Boolean).join(' / ');
   $('detail-title').textContent = doc?.title || item?.title || '当前快照中未找到记录';
   if (doc) {
-    pane.append(el('code', `${doc.source} · ${doc.file}`, 'source'), read(doc.text, doc.file));
+    pane.append(el('code', `${doc.sources?.join('、') ?? doc.source} · ${doc.file}`, 'source'));
+    if (doc.questionDocs) related('对应问题', data.project.documents.filter((d) => doc.questionDocs.includes(d.id)).map((d) => ({ ...d, title: `${d.title} · ${d.source}` })));
+    if (doc.id && !doc.baseline) related('默认分支基线', data.project.documents.filter((d) => d.baseline && d.file === doc.file));
+    if (doc.changes?.length) related('关联变更', [...data.items, ...data.recent].filter((i) => doc.changes.includes(i.key)));
+    pane.append(read(doc.text, doc.file));
     const cap = doc.kind === '能力' ? doc.file.split('/')[1] : null;
     if (cap) related('关联工作与交付', [...data.items, ...data.recent].filter((i) => i.capabilities?.includes(cap)));
   } else if (item) {

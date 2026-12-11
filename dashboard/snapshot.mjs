@@ -6,11 +6,7 @@ import { collectStatus } from '../cli/lib/status.mjs';
 import { git } from '../cli/lib/util.mjs';
 import { isTestFile, parseConfig } from '../cli/lib/config.mjs';
 import { testIndex } from '../cli/lib/validate.mjs';
-
-const fixedDocs = [
-  ['product/brief.md', '产品简报'], ['product/prd.md', '产品需求'], ['product/open-questions.md', '待确认问题'],
-  ['prototype/pages.md', '原型与交互确认'],
-];
+import { productWork } from './product-work.mjs';
 
 function localCatalog(root) {
   const entries = (dir) => {
@@ -22,7 +18,7 @@ function localCatalog(root) {
     ...entries('specs').filter((e) => e.isDirectory()).map((e) => `specs/${e.name}/spec.md`)];
 }
 
-function projectInfo(root, ref) {
+function projectInfo(root, ref, worktrees, items) {
   const read = sourceReader(root, ref || 'worktree');
   const local = sourceReader(root, 'worktree');
   const guide = read('AGENTS.md') ?? local('AGENTS.md') ?? '';
@@ -30,26 +26,22 @@ function projectInfo(root, ref) {
   const name = title && !title.includes('<项目名>') ? title : path.basename(root);
   const intro = guide.split(/^## /m)[0].split('\n').find((line) => line.trim() && !line.startsWith('#'))?.trim();
   const catalog = ref ? git(['ls-tree', '-rz', '--name-only', ref, '--', 'specs', 'product/adr'], { cwd: root }).split('\0') : localCatalog(root);
-  const documents = [];
+  const { documents, decisions } = productWork(root, ref, worktrees, items);
   const add = (file, label, kind) => {
     const canonical = read(file);
     const text = canonical ?? local(file);
     if (text?.trim()) documents.push({ file, title: label || h1(text) || file, kind, text, source: canonical && ref ? ref : '工作区' });
   };
   add('AGENTS.md', '项目指引', '项目');
-  for (const [file, label] of fixedDocs) add(file, label, '产品');
+  add('product/brief.md', '产品简报', '产品');
   for (const file of new Set([...catalog, ...localCatalog(root)])) {
     if (/^specs\/[^/]+\/spec\.md$/.test(file)) add(file, null, '能力');
     if (/^product\/adr\/[^/]+\.md$/.test(file)) add(file, null, '决策');
   }
-  const prd = documents.find((d) => d.file === 'product/prd.md')?.text ?? '';
+  const prd = documents.find((d) => d.id === 'product/prd.md')?.text ?? '';
   const brief = documents.find((d) => d.file === 'product/brief.md')?.text ?? '';
   const field = (text, key) => text.match(new RegExp(`^\\|\\s*${key}\\s*\\|([^|]+)\\|`, 'm'))?.[1].trim();
-  const decisions = [];
   if (field(brief, '结论') === '待定') decisions.push({ text: '决定产品是否立项', target: 'product/brief.md' });
-  if (field(prd, '状态') === '草稿') decisions.push({ text: '需求基线仍为草稿', target: 'product/prd.md' });
-  const prototype = documents.find((d) => d.file === 'prototype/pages.md');
-  if (/待确认|等待确认/.test(prototype?.text ?? '')) decisions.push({ text: '确认原型交互', target: prototype.file });
   const capabilities = findTable(prd, ['capability', '顺序', 'spec'])?.rows ?? [];
   return { name, description: intro && !intro.startsWith('一句话说明') ? intro : '', documents, decisions, capabilities };
 }
@@ -165,6 +157,7 @@ export function snapshot(root, offline = false) {
   root = fs.realpathSync(root);
   const isGit = git(['rev-parse', '--is-inside-work-tree'], { cwd: root, allowFail: true })?.trim() === 'true';
   let status, prState = '未同步', items, archived;
+  let worktrees = [{ dir: root }];
   const indexes = new Map();
   function withTests(change, row, merged) {
     const item = work(root, change, row, merged);
@@ -176,7 +169,7 @@ export function snapshot(root, offline = false) {
   }
   if (isGit) {
     const data = collectStatus(root, { fetchRefs: false, readPrs: !offline });
-    ({ status, prState } = data);
+    ({ status, prState, worktrees } = data);
     items = status.changes.map((row) => {
       const { change } = data.sources.get(row.name);
       const merged = data.mainChanges.some((c) => c.dirName === change.dirName && ['implemented', 'accepted'].includes(c.status));
@@ -196,11 +189,8 @@ export function snapshot(root, offline = false) {
       action: pr ? '查看待合并 PR' : '轻量变更 · 分支记录', needsUser: !!pr, tasks: [], blockers: [], dependencies: [], files: [],
       updated: updated ? new Date(updated).toISOString() : null });
   }
-  const project = projectInfo(root, status.main);
-  const questionDoc = project.documents.find((d) => d.file === 'product/open-questions.md');
-  const questions = findTable(questionDoc?.text, ['问题', '阻塞', '结论'])?.rows ?? [];
-  for (const q of questions.filter((r) => r['问题'] && r['阻塞'] === '是' && !r['关闭日期'] && /^(待定)?$/.test(r['结论']))) project.decisions.push({ text: q['问题'], target: questionDoc.file, blocking: true });
   const recent = archived.filter((c) => c.inArchive && c.status === 'archived').map((c) => withTests(c, { branch: status.main }, true));
+  const project = projectInfo(root, status.main, worktrees, [...items, ...recent]);
   recent.sort((a, b) => (b.records.at(-1)?.['时间'] ?? '').localeCompare(a.records.at(-1)?.['时间'] ?? '') || b.key.localeCompare(a.key));
   return { time: new Date().toISOString(), project, workspace: status.workspace, main: status.main, prState,
     prs: status.prs, items, recent, overlaps: status.overlaps, warnings: status.warnings, nextCapability: status.nextCapability,
