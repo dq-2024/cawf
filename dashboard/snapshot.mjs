@@ -7,6 +7,7 @@ import { git } from '../cli/lib/util.mjs';
 import { isTestFile, parseConfig } from '../cli/lib/config.mjs';
 import { testIndex } from '../cli/lib/validate.mjs';
 import { productWork } from './product-work.mjs';
+import { acceptanceActions, pendingRecord } from './follow-up.mjs';
 
 function localCatalog(root) {
   const entries = (dir) => {
@@ -18,7 +19,7 @@ function localCatalog(root) {
     ...entries('specs').filter((e) => e.isDirectory()).map((e) => `specs/${e.name}/spec.md`)];
 }
 
-function projectInfo(root, ref, worktrees, items) {
+function projectInfo(root, ref, worktrees, items, previews) {
   const read = sourceReader(root, ref || 'worktree');
   const local = sourceReader(root, 'worktree');
   const guide = read('AGENTS.md') ?? local('AGENTS.md') ?? '';
@@ -26,7 +27,7 @@ function projectInfo(root, ref, worktrees, items) {
   const name = title && !title.includes('<项目名>') ? title : path.basename(root);
   const intro = guide.split(/^## /m)[0].split('\n').find((line) => line.trim() && !line.startsWith('#'))?.trim();
   const catalog = ref ? git(['ls-tree', '-rz', '--name-only', ref, '--', 'specs', 'product/adr'], { cwd: root }).split('\0') : localCatalog(root);
-  const { documents, decisions } = productWork(root, ref, worktrees, items);
+  const { documents, decisions } = productWork(root, ref, worktrees, items, previews);
   const add = (file, label, kind) => {
     const canonical = read(file);
     const text = canonical ?? local(file);
@@ -49,17 +50,17 @@ function projectInfo(root, ref, worktrees, items) {
 // 阶段与步骤来自 CLI 的 progress()；这里只把步骤翻译成面向用户的说明，并结合产物细化。
 function describe(c, step, { onMain, tasks, findings, blockers, acceptance, acceptanceText }) {
   if (blockers.length && ['approve-change', 'approve-change-tasks', 'approve-design'].includes(step)) return ['需要澄清阻塞问题', true];
-  const latest = c.records?.at(-1);
-  const requested = /待批准|请求批准|等待批准/.test(`${latest?.['事件'] ?? ''} ${latest?.['内容'] ?? ''}`);
   switch (step) {
     case 'approve-change':
     case 'approve-change-tasks': {
       if (c.level === 'L2' && !tasks.length) return ['编写变更范围与任务'];
       const subject = c.level === 'L2' ? '变更范围与任务' : '变更范围';
-      return [requested ? `请批准${subject}` : `准备提交${subject}`, requested];
+      return [`准备提交${subject}`];
     }
-    case 'approve-design': return [requested ? '请批准设计与任务' : '准备设计与任务的第二次审批', requested];
+    case 'approve-design': return ['准备设计与任务的第二次审批'];
     case 'test-first': return ['设计已批准，进入独立测试'];
+    case 'test-delivered': return ['独立测试已交付，待实现'];
+    case 'test-skipped': return ['用户同意跳过独立测试，待实现'];
     case 'apply': return [c.status === 'approved' ? '已批准，准备实现' : '实现与验证'];
     case 'review': return [findings.length ? '审查有待处理的阻塞发现' : '审查实现并准备提交 PR'];
     case 'merge-pr': return ['查看待合并 PR', true];
@@ -68,8 +69,15 @@ function describe(c, step, { onMain, tasks, findings, blockers, acceptance, acce
       const environment = acceptanceText?.match(/^\|\s*环境\s*\|([^|]+)\|/m)?.[1].trim();
       const version = acceptanceText?.match(/^\|\s*版本\/提交\s*\|([^|]+)\|/m)?.[1].trim();
       if (!environment || !version || /[<>]|测试服 \/ 生产/.test(environment + version)) return [onMain ? '已合入主线 · 部署状态未知' : '等待验收环境与版本记录'];
-      const complete = c.acs.length && c.acs.every((ac) => acceptance.some((r) => r.AC === ac && r['证据'] && r['结论'] === '通过'));
-      return [complete ? '请核对证据并签收' : '核对验收证据与未通过项', !!complete];
+      const evidence = c.acs.map((ac) => acceptance.filter((r) => r.AC === ac));
+      if (!evidence.length || evidence.some((matches) => matches.length !== 1 || !matches[0]['证据'])) return ['核对验收证据与未通过项'];
+      const conclusions = evidence.map(([r]) => r['结论']);
+      if (conclusions.every((v) => v === '通过')) return ['请核对证据并签收', true];
+      const signoff = c.records?.findLast((r) => ['请求有条件签收', '撤回签收', '要求修改', '验收不通过'].includes(r['事件']));
+      if (signoff?.['事件'] === '请求有条件签收' && signoff['内容'] && conclusions.every((v) => /^(通过|未验证[（(].+[）)])$/.test(v))) {
+        return ['请有条件签收 · ' + signoff['内容'], true];
+      }
+      return ['核对验收证据与未通过项'];
     }
     case 'archive': return ['已签收，待更新规格与归档'];
     case 'archive-pr': return ['归档分支等待提交 PR'];
@@ -90,7 +98,7 @@ function updatedAt(root, c, worktree) {
   return out ? new Date(out).toISOString() : null;
 }
 
-function work(root, c, row, onMain) {
+function work(root, c, row, onMain, delivered) {
   const tasks = parseTasks(c.read('tasks.md')) ?? [];
   const review = c.read('review.md');
   const acceptanceText = c.read('acceptance.md');
@@ -99,12 +107,20 @@ function work(root, c, row, onMain) {
   const blockers = (c.clarifications ? pendingBlockingClarifications(c) : []).map((r) => r['问题']);
   const { phase, step } = row.step ? row : progress(c, { onMain, onArchive: !!row.branch?.startsWith('archive/'), hasPr: !!row.pr });
   const lane = phase ?? 0;
-  const [action, needsUser] = describe(c, step, { onMain, tasks, findings, blockers, acceptance, acceptanceText });
+  let [action, needsUser] = describe(c, step, { onMain, tasks, findings, blockers, acceptance, acceptanceText });
   const sections = c.sections ?? {};
   const records = c.records ?? [];
-  const paused = records.at(-1)?.['事件']?.includes('暂停') ? records.at(-1)['内容'] : '';
+  const { pause, approval } = pendingRecord(records, step);
+  const followUps = step === 'accept' ? acceptanceActions(c, acceptance, delivered) : [];
+  let target;
+  const pending = pause || followUps[0] || (!blockers.length && approval);
+  if (pending) {
+    action = pending.action;
+    needsUser = pending === approval || pending.rank === 1;
+    target = pending.target;
+  } else if (step === 'accept' && needsUser) target = { file: `${c.dir}/acceptance.md` };
   return { key: c.dirName, title: c.title || c.dirName, level: c.level, status: c.status, branch: row.branch,
-    source: row.worktree || c.source, dir: c.dir, pr: row.pr, lane, action: paused ? `已暂停 · ${paused}` : action,
+    source: row.worktree || c.source, dir: c.dir, pr: row.pr, lane, action, target, followUps,
     needsUser, tasks, blockers: [...blockers, ...findings.map((r) => r['问题'] || '审查阻塞项')],
     dependencies: row.pendingDependencies ?? [], paths: c.paths ?? [], capabilities: c.capabilities ?? [], records,
     criteria: c.acs ?? [], criteriaText: sections['验收标准']?.trim(), evidence: acceptance, coverage: findTable(review, ['AC', '对应测试或检查'])?.rows ?? [],
@@ -153,14 +169,15 @@ function indexedTests(root, c, worktree, cache) {
   return Object.fromEntries(c.acs.map((ac) => [ac, cache.get(key).get(`${c.id}-${ac}`) ?? []]));
 }
 
-export function snapshot(root, offline = false) {
+export function snapshot(root, offline = false, previews) {
   root = fs.realpathSync(root);
   const isGit = git(['rev-parse', '--is-inside-work-tree'], { cwd: root, allowFail: true })?.trim() === 'true';
   let status, prState = '未同步', items, archived;
   let worktrees = [{ dir: root }];
+  let delivered = new Set();
   const indexes = new Map();
   function withTests(change, row, merged) {
-    const item = work(root, change, row, merged);
+    const item = work(root, change, row, merged, delivered);
     if (isGit && change.acs?.length) {
       try { item.tests = indexedTests(root, change, row.worktree, indexes); }
       catch (e) { status.warnings.push(`${item.key} 无法读取测试索引 · ${e.message}`); }
@@ -170,6 +187,10 @@ export function snapshot(root, offline = false) {
   if (isGit) {
     const data = collectStatus(root, { fetchRefs: false, readPrs: !offline });
     ({ status, prState, worktrees } = data);
+    delivered = new Set(data.mainChanges.filter((c) => ['accepted', 'archived'].includes(c.status)).map((c) => c.id));
+    for (const row of status.changes) {
+      if (row.branch?.startsWith('archive/') && ['accepted', 'archived'].includes(row.status)) delivered.add(row.id);
+    }
     items = status.changes.map((row) => {
       const { change } = data.sources.get(row.name);
       const merged = data.mainChanges.some((c) => c.dirName === change.dirName && ['implemented', 'accepted'].includes(c.status));
@@ -179,7 +200,8 @@ export function snapshot(root, offline = false) {
   } else {
     status = { main: null, workspace: {}, changes: [], l0: [], prs: [], overlaps: [], warnings: [], blockingQuestions: [] };
     archived = loadWorktreeChanges(root);
-    items = archived.filter((c) => !c.inArchive && !['abandoned', 'rejected'].includes(c.status)).map((c) => work(root, c, {}, false));
+    delivered = new Set(archived.filter((c) => c.inArchive && c.status === 'archived').map((c) => c.id));
+    items = archived.filter((c) => !c.inArchive && !['abandoned', 'rejected'].includes(c.status)).map((c) => work(root, c, {}, false, delivered));
   }
   for (const branch of status.l0) {
     const pr = status.prs.find((p) => p.headRefName === branch);
@@ -190,7 +212,7 @@ export function snapshot(root, offline = false) {
       updated: updated ? new Date(updated).toISOString() : null });
   }
   const recent = archived.filter((c) => c.inArchive && c.status === 'archived').map((c) => withTests(c, { branch: status.main }, true));
-  const project = projectInfo(root, status.main, worktrees, [...items, ...recent]);
+  const project = projectInfo(root, status.main, worktrees, [...items, ...recent], previews);
   recent.sort((a, b) => (b.records.at(-1)?.['时间'] ?? '').localeCompare(a.records.at(-1)?.['时间'] ?? '') || b.key.localeCompare(a.key));
   return { time: new Date().toISOString(), project, workspace: status.workspace, main: status.main, prState,
     prs: status.prs, items, recent, overlaps: status.overlaps, warnings: status.warnings, nextCapability: status.nextCapability,

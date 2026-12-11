@@ -10,6 +10,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { snapshot } from '../../dashboard/snapshot.mjs';
 import { refreshController } from '../../dashboard/refresh.mjs';
+import { lineChanges } from '../../dashboard/reader.mjs';
+import { previewRegistry } from '../../dashboard/preview.mjs';
 import { activity, catalog, isStale, lookup, priorities } from '../../dashboard/catalog.mjs';
 
 const cawf = fileURLToPath(new URL('../../cawf', import.meta.url));
@@ -127,9 +129,47 @@ test('需求基线、多个工作树中的草稿和原型可分别定位，只�
   assert.deepEqual(priorities(state).filter((q) => q.doc).map((q) => q.title), ['需要导出金额吗', '批准订单需求']);
 });
 
+test('卡片摘取本次修改的需求条款、原型页面与实际修改的文件', (t) => {
+  const root = fixture(t);
+  const git = (...args) => run(root, 'git', ...args);
+  git('init', '-b', 'main');
+  const prd = 'product/prd.md', pages = 'prototype/pages.md';
+  const text = '# 本月结算\n\n## 目标与用户\n\n供财务结算。\n\n## 退款\n\n只支持线下退款。\n';
+  write(root, prd, text);
+  const list = '| 页面 | 文件 | 状态 |\n| --- | --- | --- |\n| 首页 | home.html | 已确认 |\n| 退款 | [查看](ui/refund.html) | 制作中 |';
+  write(root, pages, list);
+  write(root, 'prototype/ui/refund.html', '<p>退款</p>');
+  git('add', '.'); git('-c', 'user.name=测试', '-c', 'user.email=test@example.invalid', 'commit', '-m', '基线');
+  write(root, prd, text.replace('只支持线下退款。', '支持撤回退款申请。'));
+  write(root, pages, list.replace('制作中', '待确认交互'));
+  git('add', prd);
+  let docs = snapshot(root, true).project.documents.filter((d) => !d.baseline);
+  assert.equal(docs.find((d) => d.file === prd).changeSummary, '修改「支持撤回退款申请。」');
+  const draftPrd = docs.find((d) => d.file === prd);
+  assert.match(draftPrd.comparison.from, /分叉点/);
+  assert.deepEqual(lineChanges(draftPrd.comparison.before, draftPrd.text).map((r) => [r.sign, r.text.trim()]),
+    [['−', '只支持线下退款。'], ['+', '支持撤回退款申请。']]);
+  assert.deepEqual(docs.find((d) => d.file === pages).filenames, ['refund.html']);
+  write(root, pages, list);
+  write(root, 'prototype/ui/refund.html', '<p>撤回申请</p>');
+  write(root, 'prototype/ui/confirm.css', '.confirm {}');
+  const previews = previewRegistry();
+  const documents = snapshot(root, true, previews).project.documents;
+  const draft = documents.find((d) => d.file === pages && !d.baseline);
+  assert.deepEqual(draft.assets, ['prototype/ui/confirm.css', 'prototype/ui/refund.html']);
+  assert.deepEqual(draft.comparison.assets.map((a) => [a.before, a.after]), [[null, '.confirm {}'], ['<p>退款</p>', '<p>撤回申请</p>']]);
+  const original = documents.find((d) => d.file === pages && d.baseline);
+  const render = (doc) => previews.read(doc.preview.base.split('/')[2], 'ui/refund.html').body.toString();
+  assert.equal(render(original), '<p>退款</p>');
+  assert.equal(render(draft), '<p>撤回申请</p>');
+  assert.ok(draft.preview.pages.some((p) => p.file === 'ui/refund.html'));
+});
+
 test('已安装的服务只提供本机只读快照，手动重读可见最新资料', async (t) => {
   const root = fixture(t);
   run(root, cawf, 'init', '--with-dashboard');
+  write(root, 'prototype/index.html', '<h1>订单预览</h1><script src="orders.js"></script>');
+  write(root, 'prototype/orders.js', 'document.title="订单"');
   const child = spawn(path.join(root, '.workflow/cawf'), ['dashboard', '--no-open', '--offline', '--json'], { cwd: root });
   const output = createInterface({ input: child.stdout });
   t.after(() => { output.close(); child.kill(); });
@@ -150,6 +190,13 @@ test('已安装的服务只提供本机只读快照，手动重读可见最新�
   write(root, 'AGENTS.md', '# 会计工具\n\n生成报表。\n');
   const before = fs.statSync(path.join(root, 'AGENTS.md')).mtimeMs;
   const data = await (await fetch(api)).json();
+  const preview = data.project.documents.find((d) => d.preview)?.preview;
+  assert.ok(preview?.pages.some((p) => p.file === 'index.html'));
+  const entry = new URL(preview.base + 'index.html', url);
+  const html = await fetch(entry);
+  assert.match(await html.text(), /订单预览/);
+  assert.match(html.headers.get('Content-Security-Policy'), /sandbox allow-scripts;/);
+  assert.equal((await fetch(new URL('orders.js', entry))).status, 200);
   assert.equal(data.project.name, '会计工具');
   assert.equal(fs.statSync(path.join(root, 'AGENTS.md')).mtimeMs, before);
   write(root, 'AGENTS.md', '# 月末对账\n');
@@ -192,6 +239,67 @@ test('阻塞优先于审批和重叠，动态按记录时间排序', () => {
     project: { decisions: [{ text: '确定结算日', target: 'questions.md', blocking: true }], documents: [] } };
   assert.deepEqual(priorities(state).map((r) => r.rank), [0,0,1,2]);
   assert.deepEqual(activity(state.items).map((r) => r.event), ['批准','准备']);
+});
+
+test('审批、暂停和独立测试交接按节点记录持续生效', (t) => {
+  const root = fixture(t);
+  const log = [];
+  function state(status = 'draft') {
+    write(root, 'changes/012-orders/change.md', `---\nid: "012"\nslug: orders\nlevel: L3\nstatus: ${status}\n---\n# 012 — 订单\n` +
+      '## 记录\n| 时间 | 事件 | 内容 |\n| --- | --- | --- |\n' + log.map(([event, note]) => `| 今天 | ${event} | ${note} |`).join('\n'));
+    return snapshot(root, true);
+  }
+  log.push(['请求批准 change', '新增退款接口'], ['勘误', '更新术语']);
+  assert.match(priorities(state())[0].reason, /请批准变更范围 · 新增退款接口/);
+  assert.deepEqual(priorities(state())[0].target, { tab: 'records', record: '0' });
+  log.push(['要求修改', '先限制范围']);
+  assert.equal(priorities(state()).length, 0);
+  log.push(['请求批准 change', '新范围'], ['批准 change', '批准']);
+  assert.equal(priorities(state('approved')).length, 0);
+  log.push(['请求批准 design', '退款事务'], ['调查', '已核算成本']);
+  assert.match(state('approved').items[0].action, /请批准设计与任务/);
+  log.push(['批准 design', '可以开始']);
+  assert.match(state('approved').items[0].action, /进入独立测试/);
+  log.push(['独立测试完成', 'AC1 已覆盖'], ['备注', '见测试提交']);
+  assert.match(state('approved').items[0].action, /测试已交付，待实现/);
+  log.splice(-2, 2, ['跳过独立测试', '这次跳过']);
+  assert.match(state('approved').items[0].action, /跳过独立测试，待实现/);
+  log.push(['暂停', '等用户确定退款限额'], ['补充调查', '核对历史记录']);
+  assert.match(priorities(state('in-progress'))[0].reason, /已暂停 · 等用户确定退款限额/);
+  log.push(['恢复', '限额已批准']);
+  assert.equal(priorities(state('in-progress')).length, 0);
+});
+
+test('逐项跟踪失败、修复交付、人工复验与有条件签收', (t) => {
+  const root = fixture(t);
+  const git = (...args) => run(root, 'git', ...args);
+  git('init', '-b', 'main');
+  const dir = 'changes/012-orders';
+  const change = `---\nid: "012"\nslug: orders\nlevel: L2\nstatus: implemented\n---\n# 012 — 订单\n## 验收标准\n- **AC1** 查询\n- **AC2** 退款\n`;
+  write(root, `${dir}/change.md`, change);
+  const evidence = (first, second) => write(root, `${dir}/acceptance.md`, '| 版本/提交 | v1 |\n| --- | --- |\n| 环境 | 测试服 |\n\n' +
+    '| AC | 证据 | 结论 | 修复变更 |\n| --- | --- | --- | --- |\n' + `| AC1 | 人工操作记录 | ${first} | |\n| AC2 | 退款验收记录 | ${second} | 014 |`);
+  evidence('待手测', '不通过');
+  git('add', '.'); git('-c', 'user.name=测试', '-c', 'user.email=test@example.invalid', 'commit', '-m', '合并实现');
+  const waits = () => priorities(snapshot(root, true)).filter((q) => q.item === '012-orders');
+  assert.deepEqual(waits().map((q) => q.rank), [0, 1]);
+  assert.match(waits()[0].reason, /AC2 不通过 · 等待 014 修复/);
+  assert.deepEqual(waits()[0].target, { file: `${dir}/acceptance.md`, term: 'AC2' });
+  write(root, 'changes/archive/014-refund/change.md', '---\nid: "014"\nslug: refund\nlevel: L1\nstatus: archived\n---\n# 014 — 退款修复\n');
+  git('add', '.'); git('-c', 'user.name=测试', '-c', 'user.email=test@example.invalid', 'commit', '-m', '交付修复');
+  assert.deepEqual(waits().map((q) => q.reason), ['AC1 待你手测', 'AC2 待复验 · 修复 014 已交付']);
+  evidence('通过', '未验证（等待真实订单）');
+  assert.equal(waits().length, 0);
+  const records = '## 记录\n| 时间 | 事件 | 内容 |\n| --- | --- | --- |\n| 今天 | 请求有条件签收 | 上线后补验真实订单 |\n';
+  write(root, `${dir}/change.md`, change + records);
+  assert.match(waits()[0].reason, /请有条件签收/);
+  evidence('通过', '不通过');
+  assert.equal(waits().length, 1); assert.match(waits()[0].reason, /AC2 待复验/);
+  write(root, `${dir}/change.md`, change + records + '| 今天 | 撤回签收 | 等待验收 |\n');
+  evidence('通过', '未验证（等待真实订单）');
+  assert.equal(waits().length, 0);
+  evidence('通过', '通过');
+  assert.equal(waits()[0].reason, '请核对证据并签收');
 });
 
 test('跨页全文检索定位到具体文件，包括已归档的验收记录', () => {

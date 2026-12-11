@@ -6,6 +6,53 @@ export function el(tag, text, cls) {
   return node;
 }
 
+// 保留行结束符以区分末行换行。先剥离相同首尾，限制长文档的比对内存。
+export function lineChanges(before, after) {
+  const lines = (text) => (text ?? '').match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const a = lines(before), b = lines(after), rows = [];
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  const width = endB - start + 1, cells = (endA - start + 1) * width;
+  const lengths = cells <= 2_000_000 ? new Uint32Array(cells) : null;
+  const index = (i, j) => (i - start) * width + j - start;
+  if (lengths) {
+    for (let i = endA - 1; i >= start; i--) {
+      for (let j = endB - 1; j >= start; j--) {
+        lengths[index(i, j)] = a[i] === b[j] ? 1 + lengths[index(i + 1, j + 1)]
+          : Math.max(lengths[index(i + 1, j)], lengths[index(i, j + 1)]);
+      }
+    }
+  }
+  let i = start, j = start;
+  while (i < endA || j < endB) {
+    if (i < endA && j < endB && a[i] === b[j]) { i++; j++; continue; }
+    if (i < endA && (j === endB || !lengths || lengths[index(i + 1, j)] >= lengths[index(i, j + 1)])) {
+      rows.push({ sign: '−', number: i + 1, text: a[i++] });
+    } else rows.push({ sign: '+', number: j + 1, text: b[j++] });
+  }
+  return rows;
+}
+
+export function comparisonFile({ file, before, after, notice }) {
+  const block = el('section', null, 'comparison-file');
+  const heading = el('h3', file); block.append(heading);
+  if (notice) { block.append(el('p', notice)); return block; }
+  const rows = lineChanges(before, after);
+  const added = rows.filter((r) => r.sign === '+').length;
+  const state = before == null ? '新增文件' : after == null ? '删除文件' : rows.length ? '修改' : '内容相同';
+  heading.append(el('small', `${state} · +${added} / −${rows.length - added}`));
+  if (rows.length) {
+    const pre = el('pre');
+    for (const row of rows) {
+      const line = row.text.endsWith('\n') ? row.text.slice(0, -1) : `${row.text} ⟨末行无换行⟩`;
+      pre.append(el('span', `${row.sign} ${row.number} │ ${line}`, row.sign === '+' ? 'diff-add' : 'diff-remove'));
+    }
+    block.append(pre);
+  }
+  return block;
+}
+
 export function highlighted(parent, text, term) {
   text = String(text ?? '');
   const needle = term?.toLowerCase();

@@ -1,6 +1,6 @@
 import { refreshController } from './refresh.mjs';
 import { activity, catalog, daysSince, isStale, lookup, priorities, stages } from './catalog.mjs';
-import { el, highlighted, reader } from './reader.mjs';
+import { comparisonFile, el, highlighted, reader } from './reader.mjs';
 
 const $ = (id) => document.getElementById(id);
 const pages = {
@@ -10,7 +10,6 @@ const pages = {
   archive: ['交付归档', '已归档变更的范围、验收证据和审批记录'],
   search: ['全局搜索', '工作记录、产品资料、能力规格和历史交付'],
 };
-const wide = matchMedia('(min-width: 1280px)');
 const ago = (iso) => {
   const d = daysSince(iso);
   return d == null ? '' : d <= 0 ? '今天更新' : d === 1 ? '昨天更新' : `${d} 天前更新`;
@@ -27,6 +26,8 @@ for (const span of document.querySelectorAll('[data-icon]')) {
 }
 
 let data, entries = [], queue = [], lastPage = '', detailKey = '', trigger;
+let backgroundRoute, backgroundData;
+const localVersions = new Map();
 let queryOrigin = '#/home';
 const drawer = $('drawer');
 const readRoute = () => {
@@ -47,7 +48,7 @@ function link(text, href, cls) {
   const a = el('a', text, cls); a.href = href; return a;
 }
 function detailLink(text, params, cls) {
-  return link(text, current({ item: '', doc: '', file: '', tab: '', term: '', ...params }), cls);
+  return link(text, current({ item: '', doc: '', file: '', tab: '', term: '', record: '', ...params }), cls);
 }
 function external(text, href) {
   if (!/^https?:\/\//i.test(href || '')) return el('span', text);
@@ -74,7 +75,7 @@ function filters(options, param) {
   return group;
 }
 function workCard(item) {
-  const a = detailLink('', { item: item.key }, `work-card color-${item.lane}`);
+  const a = detailLink('', { item: item.key, ...item.target }, `work-card color-${item.lane}`);
   const meta = el('div', null, 'between'); meta.append(el('code', item.level === 'L0' ? '轻量分支' : '#' + item.key.split('-')[0]), tag(item.level));
   a.append(meta, el('h3', item.title), el('p', item.action));
   if (item.blockers.length || item.dependencies.length) a.append(el('small', '● ' + (item.blockers[0] || '等待 ' + item.dependencies.join('、')), 'red'));
@@ -124,10 +125,17 @@ function productWorkPanel() {
       summary.push(d.version, d.status);
       if (blockers.size) summary.push(`${blockers.size} 个阻塞`);
     }
-    const card = detailLink('', { doc: d.id }, 'cap');
-    const label = summary.filter(Boolean).join(' · ');
-    card.append(el('strong', d.file.split('/').at(-1)), el('small', label));
-    card.title = `${d.title} · ${label}`;
+    const card = detailLink('', { doc: d.id, tab: d.preview && !d.comparison ? 'preview' : 'diff' }, 'cap');
+    const assets = d.assets ?? [];
+    const files = assets.length ? assets.map((file) => file.split('/').at(-1)) : d.filenames ?? [];
+    const filenames = files.length ? files.slice(0, 3).join('、') + (files.length > 3 ? ' 等' : '') : d.file.split('/').at(-1);
+    const summaryText = d.summary || d.title || filenames;
+    let headline = d.changeSummary || summaryText;
+    if (d.changeSummary === '新增文档') headline = `新增 · ${summaryText}`;
+    else if (assets.length && !d.changeSummary) headline = `原型变更 · ${filenames}`;
+    const label = [filenames, ...summary].filter(Boolean).join(' · ');
+    card.append(el('strong', headline), el('small', label));
+    card.title = `${headline}\n${label}`;
     list.append(card);
   }
   panel.append(list);
@@ -148,7 +156,8 @@ function home(params) {
   const inbox = box('优先处理', queue.length ? `${queue.length} 条` : '', 'inbox');
   if (!queue.length) inbox.append(quiet('当前没有阻塞、待确认或停滞的事项。'));
   for (const q of queue) {
-    const a = detailLink('', q.item ? { item: q.item } : { doc: q.doc, term: q.term || '' }, 'inbox-row');
+    const reviewDoc = data.project.documents.find((d) => d.id === q.doc);
+    const a = detailLink('', q.item ? { item: q.item, ...q.target } : { doc: q.doc, term: q.term || '', tab: reviewDoc?.pages || reviewDoc?.questionDocs ? 'diff' : '' }, 'inbox-row');
     const text = el('div'); text.append(el('strong', q.title), el('small', q.reason));
     a.append(tag(q.type, q.tone || ['red', 'amber', 'blue'][q.rank]), text, el('span', '›', 'arrow')); inbox.append(a);
   }
@@ -268,6 +277,10 @@ function evidenceMatrix(item) {
 function renderView() {
   if (!data) return;
   const { page, params } = readRoute();
+  const filters = new URLSearchParams(params);
+  for (const key of ['item', 'doc', 'file', 'term', 'tab', 'record']) filters.delete(key);
+  const route = url(page, filters);
+  if (backgroundData === data && backgroundRoute === route) { showDetail(params); return; }
   const [title, subtitle] = pages[page];
   document.title = `${title} · ${data.project.name}`;
   $('project').textContent = data.project.name;
@@ -280,17 +293,69 @@ function renderView() {
   if (page === 'home') home(params); else if (page === 'search') results(params); else collection(page, params);
   if (lastPage !== page) window.scrollTo(0, 0);
   lastPage = page;
+  backgroundData = data; backgroundRoute = route;
   showDetail(params);
+}
+
+function documentDiff(doc, term) {
+  const panel = el('section');
+  const cmp = doc.comparison;
+  const previous = localVersions.get(doc.id);
+  const to = cmp?.to || `${doc.source} · 当前工作区`;
+  const hasDocument = doc.file !== 'prototype/' || cmp?.removed;
+  if (hasDocument) {
+    const control = el('label', '选择本机旧版文件 ', 'compare-input');
+    const input = el('input'); input.type = 'file'; input.accept = '.md,.txt,text/plain,text/markdown';
+    control.append(input); panel.append(control);
+    input.onchange = async () => {
+      const file = input.files[0]; if (!file) return;
+      try {
+        const text = await file.text();
+        localVersions.set(doc.id, { name: file.name, text }); renderView();
+      } catch { panel.append(quiet('旧版文件读取失败，请重新选择。')); }
+    };
+  }
+  if (previous) {
+    const clear = el('button', '清除本机旧版'); clear.onclick = () => { localVersions.delete(doc.id); renderView(); }; panel.append(clear);
+  }
+  if (!previous && !cmp) {
+    panel.append(quiet('当前快照没有可用的历史版本。选择旧版文件后，可与当前正文逐行核对。')); return panel;
+  }
+  if (hasDocument) {
+    panel.append(el('p', `${previous ? `本机文件 ${previous.name}` : cmp.from} → ${to}`, 'source'));
+    panel.append(comparisonFile({ file: cmp?.removed || doc.file, before: previous ? previous.text : cmp.before, after: cmp?.removed ? null : doc.text }));
+  }
+  if (cmp?.assets?.length) {
+    panel.append(el('p', `${cmp.from} → ${to} · 原型文件`, 'source'));
+    for (const asset of cmp.assets) panel.append(comparisonFile(asset));
+  }
+  if (term) panel.append(detailLink(`在正文定位「${term}」`, { doc: doc.id, tab: 'text', term }, 'related'));
+  return panel;
+}
+
+function prototypePreview(doc) {
+  const panel = el('section', null, 'prototype-preview');
+  const select = el('select'); select.setAttribute('aria-label', '选择原型页面');
+  const frame = el('iframe'); frame.title = `${doc.title} · 原型预览`;
+  frame.setAttribute('sandbox', 'allow-scripts'); frame.referrerPolicy = 'no-referrer';
+  for (const page of doc.preview.pages) {
+    const option = el('option', page.title);
+    option.value = doc.preview.base + page.file.split('/').map(encodeURIComponent).join('/') + (page.hash ? '#' + encodeURIComponent(page.hash) : '');
+    select.append(option);
+  }
+  select.onchange = () => { frame.src = select.value; };
+  frame.src = select.value;
+  panel.append(select, frame); return panel;
 }
 
 function showDetail(params) {
   const file = params.get('doc'), key = params.get('item');
-  if (!file && !key) { if (drawer.open) drawer.close(); document.body.classList.remove('has-detail'); detailKey = ''; return; }
+  if (!file && !key) { if (drawer.open) drawer.close(); detailKey = ''; return; }
   const pane = $('detail'); const doc = data.project.documents.find((d) => (d.id ?? d.file) === file)
     ?? data.project.documents.find((d) => d.file === file);
   const item = [...data.items, ...data.recent].find((i) => i.key === key);
   const tab = params.get('file') ? 'files' : params.get('tab') || 'summary';
-  const identity = [file, key, tab, params.get('file'), params.get('term')].join('|');
+  const identity = [file, key, tab, params.get('file'), params.get('term'), params.get('record')].join('|');
   const same = identity === detailKey, scroll = pane.scrollTop; detailKey = identity;
   const expanded = new Set(same ? [...pane.querySelectorAll('details[open] > summary')].map((s) => s.textContent) : []);
   pane.replaceChildren();
@@ -312,17 +377,31 @@ function showDetail(params) {
   $('detail-kind').textContent = doc ? `${doc.kind} / 阅读` : [item?.level, item?.key].filter(Boolean).join(' / ');
   $('detail-title').textContent = doc?.title || item?.title || '当前快照中未找到记录';
   if (doc) {
-    pane.append(el('code', `${doc.sources?.join('、') ?? doc.source} · ${doc.file}`, 'source'));
-    if (doc.questionDocs) related('对应问题', data.project.documents.filter((d) => doc.questionDocs.includes(d.id)).map((d) => ({ ...d, title: `${d.title} · ${d.source}` })));
-    if (doc.id && !doc.baseline) related('默认分支基线', data.project.documents.filter((d) => d.baseline && d.file === doc.file));
-    if (doc.changes?.length) related('关联变更', [...data.items, ...data.recent].filter((i) => doc.changes.includes(i.key)));
-    pane.append(read(doc.text, doc.file));
-    const cap = doc.kind === '能力' ? doc.file.split('/')[1] : null;
-    if (cap) related('关联工作与交付', [...data.items, ...data.recent].filter((i) => i.capabilities?.includes(cap)));
+    if (doc.pages || doc.questionDocs) {
+      const nav = el('nav', null, 'detail-tabs'); nav.setAttribute('aria-label', '文档视图');
+      const tabs = [['diff', '版本差异'], ['text', '当前正文']];
+      if (doc.preview) tabs.unshift(['preview', '预览原型']);
+      for (const [id, label] of tabs) {
+        nav.append(link(label, current({ tab: id }), (tab === 'summary' ? 'text' : tab) === id ? 'active' : ''));
+      }
+      pane.append(nav);
+    }
+    if (tab === 'preview' && doc.preview) pane.append(prototypePreview(doc));
+    else if (tab === 'diff' && (doc.pages || doc.questionDocs)) pane.append(documentDiff(doc, params.get('term')));
+    else {
+      pane.append(el('code', `${doc.sources?.join('、') ?? doc.source} · ${doc.file}`, 'source'));
+      if (doc.assets?.length) section('变更的原型文件', doc.assets.join('\n'));
+      if (doc.questionDocs) related('对应问题', data.project.documents.filter((d) => doc.questionDocs.includes(d.id)).map((d) => ({ ...d, title: `${d.title} · ${d.source}` })));
+      if (doc.id && !doc.baseline) related('默认分支基线', data.project.documents.filter((d) => d.baseline && d.file === doc.file));
+      if (doc.changes?.length) related('关联变更', [...data.items, ...data.recent].filter((i) => doc.changes.includes(i.key)));
+      pane.append(read(doc.text, doc.file));
+      const cap = doc.kind === '能力' ? doc.file.split('/')[1] : null;
+      if (cap) related('关联工作与交付', [...data.items, ...data.recent].filter((i) => i.capabilities?.includes(cap)));
+    }
   } else if (item) {
     const nav = el('nav', null, 'detail-tabs'); nav.setAttribute('aria-label', '变更详情');
     for (const [id, label] of [['summary','概览'],['evidence','任务与证据'],['records','节点记录'],['files','原始资料']]) {
-      const a = link(label, current({ tab: id, file: '', term: '' }), tab === id ? 'active' : ''); nav.append(a);
+      const a = link(label, current({ tab: id, file: '', term: '', record: '' }), tab === id ? 'active' : ''); nav.append(a);
     }
     pane.append(nav);
     if (tab === 'files') {
@@ -330,8 +409,9 @@ function showDetail(params) {
       for (const entry of item.files) pane.append(link(entry.title, current({ file: entry.file, term: '' }), `related${entry === f ? ' selected' : ''}`));
       if (f) pane.append(el('code', f.file, 'source'), read(f.text, f.file)); else pane.append(quiet('此项工作没有独立的变更文档。'));
     } else if (tab === 'records') {
-      for (const r of [...(item.records || [])].reverse()) {
-        const block = el('div', null, 'record'); block.append(el('small', r['时间']), el('strong', r['事件']), el('p', r['内容'])); pane.append(block);
+      for (const [index, r] of [...(item.records ?? []).entries()].reverse()) {
+        const selected = params.get('record') === String(index);
+        const block = el('div', null, 'record'); block.append(el('small', r['时间']), el(selected ? 'mark' : 'strong', r['事件']), el('p', r['内容'])); pane.append(block);
       }
       if (!item.records?.length) pane.append(quiet('尚无节点或批准记录。'));
     } else if (tab === 'evidence') {
@@ -374,21 +454,20 @@ function showDetail(params) {
       related('相关能力规格', data.project.documents.filter((d) => d.kind === '能力' && item.capabilities?.includes(d.file.split('/')[1])));
     }
   } else pane.append(quiet('记录可能已移动或不在本地引用中。'));
-  if (!drawer.open) { if (wide.matches) drawer.show(); else drawer.showModal(); }
-  document.body.classList.toggle('has-detail', drawer.open && !drawer.matches(':modal'));
+  if (!drawer.open) drawer.showModal();
   for (const d of pane.querySelectorAll('details')) if (expanded.has(d.querySelector('summary')?.textContent)) d.open = true;
   pane.scrollTop = same ? scroll : 0;
-  if (!same && params.get('term')) pane.querySelector('mark')?.scrollIntoView({ block: 'center' });
+  if (!same && (params.get('term') || params.has('record'))) pane.querySelector('mark')?.scrollIntoView({ block: 'center' });
 }
 
-function closeDetail() { location.hash = current({ item: '', doc: '', file: '', term: '', tab: '' }); }
+function closeDetail() { location.hash = current({ item: '', doc: '', file: '', term: '', tab: '', record: '' }); }
 $('close').onclick = closeDetail;
 drawer.oncancel = (e) => { e.preventDefault(); closeDetail(); };
-// 非模态分栏没有 cancel 事件，Esc 需要单独处理。
-drawer.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.matches(':modal')) { e.preventDefault(); closeDetail(); } });
-// 窗口跨过宽屏断点时，按新的模式重新打开详情。
-wide.addEventListener('change', () => { if (drawer.open) { drawer.close(); detailKey = ''; renderView(); } });
-drawer.onclick = (e) => { if (e.target === drawer && e.clientX < drawer.getBoundingClientRect().left) closeDetail(); };
+drawer.onclick = (e) => {
+  if (e.target !== drawer) return;
+  const { left, right, top, bottom } = drawer.getBoundingClientRect();
+  if (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) closeDetail();
+};
 drawer.onclose = () => {
   const a = [...$('view').querySelectorAll('a')].find((a) => a.hash === trigger); if (a) a.focus({ preventScroll:true });
 };
@@ -406,20 +485,37 @@ document.addEventListener('keydown', (e) => {
 });
 document.querySelector('.skip').onclick = (e) => { e.preventDefault(); $('content').focus(); };
 
+function displaySnapshot(snapshot) {
+  const nextEntries = catalog(snapshot);
+  const nextQueue = priorities(snapshot);
+  data = snapshot;
+  entries = nextEntries;
+  queue = nextQueue;
+  $('warnings').replaceChildren(...data.warnings.map((w) => el('p', w, 'notice')));
+  renderView();
+}
+
 async function load() {
   $('refresh').disabled = true;
+  const previous = data;
   try {
     const response = await fetch('/api/snapshot', { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const {time, ...next} = await response.json();
     if (JSON.stringify(data) !== JSON.stringify(next)) {
       const focus = document.activeElement?.closest('a')?.getAttribute('href');
-      data = next; entries = catalog(data); queue = priorities(data);
-      $('warnings').replaceChildren(...data.warnings.map((w) => el('p', w, 'notice'))); renderView();
+      displaySnapshot(next);
       if (focus) [...(drawer.open ? drawer : document).querySelectorAll('a')].find((a) => a.getAttribute('href') === focus)?.focus({ preventScroll:true });
     }
     $('stamp').textContent = `更新于 ${new Date(time).toLocaleTimeString('zh-CN')}`; $('error').hidden = true;
   } catch (e) {
+    if (data !== previous) {
+      if (previous) displaySnapshot(previous);
+      else {
+        data = undefined; entries = []; queue = [];
+        $('view').replaceChildren(); $('warnings').replaceChildren();
+      }
+    }
     $('error').textContent = `读取失败（${e.message}）${data ? '，保留上次成功读取的快照。' : '，请刷新重试。'}`;
     $('error').hidden = false; if (!data) $('stamp').textContent = '尚未取得快照';
   } finally { $('refresh').disabled = false; }

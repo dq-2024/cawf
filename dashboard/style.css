@@ -75,7 +75,7 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 5px; 
 #refresh:disabled { opacity: .5; } #refresh svg { width: 14px; height: 14px; }
 #refresh:disabled svg { animation: spin 1s linear infinite; }
 
-/* 主区域与宽屏详情分栏 */
+/* 工作台主区域 */
 .workspace { display: flex; align-items: flex-start; }
 main { flex: 1; min-width: 0; max-width: 1560px; margin: 0 auto; padding: 20px clamp(16px, 2.6vw, 40px) 48px; }
 .notice { background: var(--amber-soft); color: var(--amber); padding: 9px 12px; border-radius: 9px; margin: 0 0 12px; overflow-wrap: anywhere; }
@@ -159,12 +159,10 @@ progress::-webkit-progress-bar { background: var(--line-strong); } progress::-we
 .search-result p { color: var(--muted); margin-top: 4px; }
 mark { background: #e8c35a40; color: inherit; border-radius: 3px; padding: 0 1px; }
 
-/* 详情：窄屏为模态抽屉，宽屏为非模态右侧分栏 */
-dialog { width: min(680px, 100vw); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; padding: 0; color: var(--fg); background: var(--bg); border: 0; border-left: 1px solid var(--line-strong); }
-dialog[open] { display: flex; flex-direction: column; animation: slide-in .18s ease-out; }
+/* 右侧详情抽屉由模态层承载，独立于看板布局。 */
+dialog { position: fixed; inset: 0 0 0 auto; width: min(680px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; color: var(--fg); background: var(--bg); border: 0; border-left: 1px solid var(--line-strong); }
+dialog[open] { display: flex; flex-direction: column; animation: detail-in .18s ease-out; }
 dialog::backdrop { background: #04080bb0; backdrop-filter: blur(2px); }
-dialog:not(:modal) { position: sticky; top: 0; flex: none; width: clamp(460px, 38vw, 640px); height: 100dvh; margin: 0; inset: auto; box-shadow: -12px 0 32px -24px #000a; }
-body.has-detail .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 dialog header { padding: 18px 22px 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); }
 dialog h2 { overflow-wrap: anywhere; font-size: 19px; font-weight: 600; margin-top: 2px; }
 #close { font-size: 18px; line-height: 1; padding: 4px 9px; }
@@ -209,6 +207,17 @@ table { border-collapse: collapse; width: 100%; }
 .prose pre, .prose blockquote { margin: 10px 0; padding: 10px 14px; background: var(--surface); border-radius: 9px; }
 .prose blockquote { border-left: 3px solid var(--line-strong); color: var(--muted); }
 .prose pre { white-space: pre-wrap; font: 12px/1.7 var(--mono); }
+.compare-input { display: block; padding-block: 6px; font-size: 13px; }
+.compare-input input { max-width: 100%; }
+.prototype-preview select { max-width: 100%; margin-bottom: 8px; }
+.prototype-preview iframe { display: block; width: 100%; height: 70vh; background: white; border: 1px solid var(--line); border-radius: 8px; }
+.comparison-file { margin-block: 14px; overflow-wrap: anywhere; }
+.comparison-file h3 { font-size: 14px; }
+.comparison-file small { display: block; font: 12px var(--mono); color: var(--muted); }
+.comparison-file pre { white-space: pre-wrap; font: 12px/1.6 var(--mono); }
+.comparison-file pre span { display: block; padding: 2px 6px; }
+.diff-add { color: var(--accent); background: var(--accent-soft); }
+.diff-remove { color: var(--red); background: var(--red-soft); }
 .prose code { padding: 1px 4px; background: var(--raised); border-radius: 4px; }
 .table-scroll { overflow-x: auto; margin-block: 10px; }
 .prose th, .prose td { padding: 6px 9px; border: 1px solid var(--line-strong); text-align: left; vertical-align: top; }
@@ -217,7 +226,7 @@ table { border-collapse: collapse; width: 100%; }
 summary { cursor: pointer; color: var(--muted); }
 .toc button { margin: 5px 5px 0 0; font-size: 12px; }
 
-@keyframes slide-in { from { transform: translateX(16px); opacity: .4; } }
+@keyframes detail-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* 响应式：每个断点都保证单列内不出现横向溢出 */

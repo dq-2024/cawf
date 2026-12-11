@@ -194,9 +194,14 @@ export function progress(c, { onMain = false, onArchive = false, hasPr = false }
   switch (c.status) {
     case 'draft':
       return { phase: 0, step: L === 'L2' ? 'approve-change-tasks' : 'approve-change' };
-    case 'approved':
+    case 'approved': {
       if (L === 'L3' && !hasDesignApproval(c)) return { phase: 0, step: 'approve-design' };
-      return { phase: 1, step: L === 'L3' ? 'test-first' : 'apply' };
+      if (L !== 'L3') return { phase: 1, step: 'apply' };
+      const last = events(c).findLast((e) => /^(批准\s*design(?:\s*\+\s*tasks)?|独立测试完成|跳过独立测试)$/i.test(e));
+      if (last === '独立测试完成') return { phase: 1, step: 'test-delivered' };
+      if (last === '跳过独立测试') return { phase: 1, step: 'test-skipped' };
+      return { phase: 1, step: 'test-first' };
+    }
     case 'in-progress':
       return { phase: 1, step: 'apply' };
     case 'implemented':
@@ -219,6 +224,8 @@ const STEP_TEXT = {
   'approve-change': '关口：批准 change',
   'approve-design': 'design + plan → 关口：批准 design + tasks',
   'test-first': 'test-first → apply',
+  'test-delivered': '独立测试已交付，待实现',
+  'test-skipped': '用户同意跳过独立测试，待实现',
   apply: 'apply',
   'l1-on-main': '异常：L1 应随 PR 归档',
   accept: '部署后验收（用户说“验收 NNN”）',

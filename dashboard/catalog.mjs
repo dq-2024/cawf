@@ -6,10 +6,12 @@ export function priorities({ items, overlaps, project }, now = Date.now()) {
   for (const item of items) {
     if (item.blockers.length || item.dependencies.length || item.action.startsWith('已暂停')) {
       const reason = [...item.blockers, ...item.dependencies.map((id) => `等待变更 ${id}`)].join('；');
-      queue.push({ type: '阻塞 / 等待', rank: 0, title: item.title, reason: reason || item.action, item: item.key });
-    } else if (item.needsUser) {
-      queue.push({ type: '待确认', rank: 1, title: item.title, reason: item.action, item: item.key });
+      queue.push({ type: '阻塞 / 等待', rank: 0, title: item.title, reason: reason || item.action, item: item.key, target: item.target });
+    } else if (item.needsUser && !item.followUps?.length) {
+      queue.push({ type: '待确认', rank: 1, title: item.title, reason: item.action, item: item.key, target: item.target });
     }
+    for (const task of item.followUps ?? []) queue.push({ type: task.rank === 0 ? '验收阻塞' : '待验证', rank: task.rank,
+      title: item.title, reason: task.action, item: item.key, target: task.target });
   }
   for (const d of project.decisions) {
     const doc = project.documents.find((doc) => (doc.id ?? doc.file) === d.target);
